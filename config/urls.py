@@ -1,0 +1,21 @@
+from django.contrib import admin
+from django.contrib.auth.views import LoginView, LogoutView
+from django.urls import path
+
+from ledger import payments, views
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("", views.home, name="home"),
+    path("login/", LoginView.as_view(), name="login"),
+    path("logout/", LogoutView.as_view(), name="logout"),
+    path("demo/", views.start_demo, name="demo"),
+    path("upload/", views.upload),
+    path("chat/", views.chat),
+    path("samples/<str:kind>/", views.sample),
+    path("bills/<int:pk>/pdf/", views.bill_pdf),
+    path("bills/<int:pk>/update/", views.update),
+    path("reports/<int:year>/<str:kind>/", views.report),
+    path("checkout/<int:plan_id>/", payments.checkout),
+    path("stripe/webhook/", payments.webhook),
+]

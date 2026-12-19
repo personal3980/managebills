@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · ManageBills{% endblock %}
+{% block body %}
+<div id="workspace" data-currency="{{ client.currency }}" data-expires="{{ expires }}" data-fiscal="{{ client.fiscal_month }}">
+  <div class="shade"></div>
+  <aside>
+    <div class="brand"><img src="/static/logo.svg" alt="">ManageBills</div>
+    <nav>
+      <small>Workspace</small>
+      <a href="?section=overview"><i data-lucide="layout-dashboard"></i>Dashboard</a>
+      <a href="?section=receivable"><i data-lucide="arrow-down-left"></i>Receivables</a>
+      <a href="?section=payable"><i data-lucide="arrow-up-right"></i>Payables</a>
+      <a href="?section=due"><i data-lucide="calendar-clock"></i>Due bills</a>
+      <a href="?section=disputes"><i data-lucide="circle-alert"></i>Disputes</a>
+      <a href="?section=recurring"><i data-lucide="repeat-2"></i>Recurring</a>
+      <small>Tools</small>
+      <a href="?section=chat"><i data-lucide="sparkles"></i>AI assistant</a>
+      <a href="?section=reports"><i data-lucide="chart-no-axes-combined"></i>Reports</a>
+      <a href="?section=billing"><i data-lucide="credit-card"></i>Plan & billing</a>
+    </nav>
+    <div class="side-end">
+      {% if expires %}
+      <button class="sample-link" data-open="upload"><i data-lucide="folder-down"></i> Sample files</button>
+      {% endif %}
+      <div class="identity">
+        <span class="avatar">{{ client.name|slice:":1" }}</span><div><b>{{ client.name }}</b><small>{% if expires %}Demo workspace{% else %}{{ user.username }}{% endif %}</small></div>
+        <form action="/logout/" method="post">{% csrf_token %}<button class="icon" title="Sign out" aria-label="Sign out"><i data-lucide="log-out"></i></button></form>
+      </div>
+    </div>
+  </aside>
+  <div class="main">
+    <header>
+      <button class="icon" id="menu" aria-label="Toggle menu"><i data-lucide="panel-left"></i></button>
+      <span class="crumb">Workspace</span><i class="crumb" data-lucide="chevron-right"></i><b class="current">Dashboard</b>
+      <div class="right">
+        {% if expires %}<span class="timer"><i data-lucide="timer"></i> Demo <b id="time"></b></span>
+        <form action="/logout/" method="post">{% csrf_token %}<button class="exit">Exit demo<i data-lucide="log-out"></i></button></form>
+        {% else %}<i data-lucide="building-2"></i> {{ client.name }}{% endif %}
+      </div>
+    </header>
+    <main class="content">
+      <div class="title"><div><h1 class="current">Dashboard</h1><p id="subtitle"></p></div>
+        <div class="actions">
+          <button class="secondary samples" data-open="upload"><i data-lucide="download"></i>Sample files</button>
+          <button class="primary" data-open="upload"><i data-lucide="upload"></i> Upload bills</button>
+        </div>
+      </div>
+      <section id="ledger">
+        <div class="cards">
+          <a href="?section=receivable&status=open"><span class="tile green"><i data-lucide="arrow-down-left"></i></span> Receivables<strong>—</strong><small></small></a>
+          <a href="?section=payable&status=open"><span class="tile purple"><i data-lucide="arrow-up-right"></i></span> Payables<strong>—</strong><small></small></a>
+          <a href="?section=due&status=overdue"><span class="tile red"><i data-lucide="calendar-clock"></i></span> Overdue<strong>—</strong><small></small></a>
+          <a href="?section=disputes"><span class="tile orange"><i data-lucide="message-square-warning"></i></span> Disputed<strong>—</strong><small></small></a>
+        </div>
+        <div class="panels">
+          <section class="panel chart">
+            <div class="row"><h2 id="chart-title">Bill activity</h2><select aria-label="Chart period" id="months"><option value="6">Last 6 months</option><option value="3">Last 3 months</option><option value="12">Last 12 months</option></select></div>
+            <div class="legend"></div>
+            <div class="plot"><canvas id="plot" aria-label="Bill amounts by month" role="img"></canvas></div>
+          </section>
+          <section class="panel prompt">
+            <div class="stars"><i data-lucide="sparkles"></i></div>
+            <h2>Ask your bills</h2>
+            <p>Get answers from your workspace.</p>
+            <button class="suggest">How much is overdue?<i data-lucide="arrow-up-right"></i></button>
+            <button class="suggest">Show pending receivables<i data-lucide="arrow-up-right"></i></button>
+            <form class="ask"><input aria-label="Question" maxlength="600" placeholder="Ask a question…" required><button aria-label="Send question"><i data-lucide="arrow-up"></i></button></form>
+          </section>
+        </div>
+        <section class="panel table-panel">
+          <div class="table-tools">
+            <h2 id="table-name">Recent bills</h2>
+            <div class="control"><i data-lucide="search"></i><input id="search" type="search" maxlength="160" aria-label="Search bills" placeholder="Search bills…"></div>
+            <select id="filter" aria-label="Filter by status"><option value="">All statuses</option><option value="open">Open</option><option value="paid">Paid</option><option value="overdue">Overdue</option></select>
+          </div>
+          <div class="scroll"><table><thead><tr></tr></thead><tbody></tbody></table></div>
+          <div class="paging"><span id="summary"></span><button id="prev" class="secondary" aria-label="Previous page"><i data-lucide="chevron-left"></i></button><span id="page"></span><button id="next" class="secondary" aria-label="Next page"><i data-lucide="chevron-right"></i></button></div>
+        </section>
+      </section>
+      <section class="panel chat" id="chat" hidden>
+        <div id="messages" role="log">
+          <div class="chat-welcome"><div class="stars"><i data-lucide="sparkles"></i></div><h2>What would you like to know?</h2><p>Ask about a bill, party, month or year.</p>
+          <button class="suggest">How much is overdue?</button>
+          <button class="suggest">Show pending receivables</button>
+          <button class="suggest">Show disputed amounts by party</button></div>
+        </div>
+        <form class="ask"><input maxlength="600" aria-label="Ask your bills" placeholder="Ask about your bills…" required><button aria-label="Send"><i data-lucide="arrow-up"></i></button></form>
+        <small>Answers use only this workspace. {% if not ai_enabled %}Local search mode · OpenAI is not configured.{% endif %}</small>
+      </section>
+      <section id="reports" class="panel tools" hidden>
+        <label>Financial year <select id="year">{% for year in years %}<option value="{{ year }}">{{ year }}</option>{% endfor %}</select></label>
+        <a data-report="trading"><i data-lucide="file-chart-column"></i> Trading account <span>Download PDF <i data-lucide="download"></i></span></a>
+        <a data-report="profit"><i data-lucide="chart-no-axes-combined"></i> Profit and loss <span>Download PDF <i data-lucide="download"></i></span></a>
+        <a data-report="balance"><i data-lucide="scale"></i> Balance sheet <span>Download PDF <i data-lucide="download"></i></span></a>
+        <p>Based on your bills, settlements and journal entries. Check inventory, opening balances and tax adjustments with your accountant.</p>
+      </section>
+      <section id="billing" class="panel tools" hidden>
+        <h2>Current plan · {% if expires %}Demo{% else %}{{ client.plan|default:"Unassigned" }}{% endif %}</h2>
+        {% if expires %}<p>Payments are disabled in the demo. Your data expires after 30 minutes.</p>{% endif %}
+        {% for plan in plans %}<div><b>{{ plan.name }}</b> {{ plan.currency }} {{ plan.price }} <button class="primary" data-plan="{{ plan.pk }}" {% if expires %}disabled{% endif %}>Choose plan</button></div>{% empty %}<p>No plans available.</p>{% endfor %}
+        <h2>Recent payments</h2>
+        {% for payment in payments %}<div>{{ payment.created|date:"M j, Y" }} · {{ payment.plan.name }} · {{ payment.currency }} {{ payment.amount }} <b>{{ payment.status|title }}</b></div>{% empty %}<p>No payments yet.</p>{% endfor %}
+      </section>
+    </main>
+  </div>
+</div>
+<dialog id="upload">
+  <div class="row"><h2>Upload bills</h2><button class="icon close" aria-label="Close"><i data-lucide="x"></i></button></div>
+  <p>Choose one file up to 5 MB. Bills are saved automatically in {{ client.name }}.</p>
+  <form id="file-form">
+    <label class="drop"><i data-lucide="cloud-upload"></i><b id="file-name">Choose a file or drop it here</b><small>PDF, JPG, PNG, WebP, CSV, XLSX, TXT, DOCX</small>
+      <input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.csv,.xlsx,.txt,.docx" required>
+    </label>
+    <p class="error" role="alert"></p>
+    <button class="primary full">Import file</button>
+  </form>
+  <h3>Download sample files</h3>
+  <div class="downloads"><a href="/samples/csv/">Bills.csv</a><a href="/samples/pdf/">Invoice.pdf</a><a href="/samples/txt/">Voucher.txt</a></div>
+  <small>{% if ai_enabled %}Extraction and search use OpenAI.{% else %}Local mode supports these templates and text notes. Enable OpenAI for scans and free-form bills.{% endif %} {% if expires %}Demo data expires in 30 minutes. Use fictional data only.{% endif %}</small>
+</dialog>
+<dialog id="details">
+  <div class="row"><h2>Bill details</h2><button class="icon close" aria-label="Close"><i data-lucide="x"></i></button></div>
+  <dl></dl>
+  <form id="change">
+    <select name="action" aria-label="Action"><option value="pay">Record payment</option><option value="dispute">Open dispute</option><option value="resolve">Resolve all disputes</option></select>
+    <input type="number" name="amount" min=".01" step=".01" placeholder="Amount" aria-label="Amount">
+    <input name="reason" maxlength="240" placeholder="Reason" aria-label="Reason">
+    <button class="primary">Save</button>
+  </form>
+  <p class="error" role="alert"></p>
+  <a class="secondary full" id="bill-link">Download PDF <i data-lucide="download"></i></a>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<script src="/static/vendor/chart.umd.js"></script>
+<script src="/static/app.js"></script>
+{% endblock %}

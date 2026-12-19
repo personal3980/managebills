@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Sign in · ManageBills{% endblock %}
+{% block body %}
+<main class="login">
+  <section class="login-art">
+    <div class="brand"><img src="/static/logo.svg" alt="">ManageBills</div>
+    <div class="pitch">
+      <h1>All your bills.<br>One clear picture.</h1>
+      <p>Import invoices, track payments and ask questions about your numbers.</p>
+      <div class="mock" aria-hidden="true">
+        <div class="mock-head"><div><small>Total receivable</small><strong>₹2,48,500</strong></div><span><i data-lucide="trending-up"></i> 12.4%</span></div>
+        <svg viewBox="0 0 410 140">
+          <defs><linearGradient id="area" x2="0" y2="1"><stop stop-color="#7765fb" stop-opacity=".35"/><stop offset="1" stop-color="#7765fb" stop-opacity="0"/></linearGradient></defs>
+          <path d="M0 25H410M0 65H410M0 105H410" stroke="#ebeaf5" stroke-dasharray="4"/>
+          <path d="M0 120C33 120 52 56 86 69S125 101 160 79 198 28 240 45 286 89 322 59 360 11 410 14V140H0Z" fill="url(#area)"/>
+          <path d="M0 120C33 120 52 56 86 69S125 101 160 79 198 28 240 45 286 89 322 59 360 11 410 14" fill="none" stroke="#6352eb" stroke-width="4" stroke-linecap="round"/>
+          <circle cx="410" cy="14" r="6" fill="#6352eb" stroke="white" stroke-width="3"/>
+        </svg>
+        <div class="mock-date">Jan <span>Feb</span><span>Mar</span><span>Apr</span><span>May</span>Jun</div>
+        <div class="mock-badge"><span class="tile green"><i data-lucide="check-check"></i></span><div><b>Payment received</b><small>INV-1048 · ₹18,000</small></div></div>
+      </div>
+    </div>
+  </section>
+  <section class="entry">
+    <div class="signin">
+      <div class="brand"><img src="/static/logo.svg" alt="">ManageBills</div>
+      <h1>Welcome back</h1>
+      <p>Sign in to your workspace</p>
+      {% if form.errors %}<p class="error">Incorrect username or password.</p>{% endif %}
+      {% if inactive %}<p class="error">No active workspace. Contact your administrator.</p>{% endif %}
+      <form method="post" action="/login/">{% csrf_token %}
+        <label for="user">Username</label>
+        <div class="control"><i data-lucide="user-round"></i><input name="username" id="user" placeholder="Enter your username" autocomplete="username" value="{{ form.username.value|default:'' }}" required></div>
+        <label for="password">Password</label>
+        <div class="control"><i data-lucide="lock-keyhole"></i><input type="password" id="password" name="password" autocomplete="current-password" placeholder="Enter your password" required><button type="button" class="icon" aria-label="Show password" id="show"><i data-lucide="eye"></i></button></div>
+        <button class="primary full">Sign in <i data-lucide="arrow-right"></i></button>
+      </form>
+      <div class="divider">or</div>
+      <form method="post" action="/demo/">{% csrf_token %}
+        <button class="secondary full" onclick="if(this.form.checkValidity()) this.innerText='Opening demo…'"><i data-lucide="sparkles"></i> Explore live demo</button>
+      </form>
+      <small class="demo-hint">No account needed · Private 30-minute session</small>
+    </div>
+  </section>
+</main>
+<script>
+$('#show').on('click', function() {
+  const visible = $('#password').attr('type') === 'text';
+  $('#password').attr('type', visible ? 'password' : 'text');
+  $(this).attr('aria-label',visible?'Show password':'Hide password').html(visible?'<i data-lucide="eye"></i>':'<i data-lucide="eye-off"></i>');
+  lucide.createIcons();
+});
+</script>
+{% endblock %}

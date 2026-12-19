@@ -1,0 +1,32 @@
+from functools import wraps
+
+from django.http import JsonResponse
+from django.shortcuts import redirect
+from django.utils import timezone
+
+from .models import Client
+
+
+def current_client(request):
+    if request.user.is_authenticated:
+        return Client.objects.filter(
+            owner=request.user, active=True, demo_until__isnull=True
+        ).first()
+    demo_id = request.session.get("demo_id")
+    if demo_id:
+        return Client.objects.filter(pk=demo_id, active=True, demo_until__gt=timezone.now()).first()
+
+
+def workspace(view):
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        client = current_client(request)
+        if not client:
+            if request.method == "POST":
+                return JsonResponse(
+                    {"error": "Workspace expired or inactive. Sign in again."}, status=403
+                )
+            return redirect("login")
+        return view(request, client, *args, **kwargs)
+
+    return wrapped

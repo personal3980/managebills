@@ -1,0 +1,74 @@
+"""Optional end-to-end test against a local instance in key-free mode, using Chrome."""
+
+import tempfile
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
+    browser = p.chromium.launch(channel="chrome")
+    errors = []
+
+    def visit():
+        tab = browser.new_page(viewport={"width": 1366, "height": 910})
+        tab.set_default_timeout(15000)
+        tab.on("pageerror", lambda err: errors.append(err))
+        tab.goto("http://127.0.0.1:8000/")
+        tab.get_by_text("Explore live demo").click()
+        expect(tab.locator("tbody tr")).to_have_count(8)
+        return tab
+
+    tab = visit()
+    tab.locator("#next").click()
+    expect(tab.locator("#page")).to_have_text("2 / 8")
+    tab.get_by_role("button", name="Party").click()
+    expect(tab.locator("#page")).to_have_text("1 / 8")
+    for ext in ["csv", "txt", "pdf"]:
+        tab.get_by_text("Upload bills", exact=True).first.click()
+        with tab.expect_download() as d:
+            tab.locator(f'[href="/samples/{ext}/"]').click()
+        path = Path(tmp, d.value.suggested_filename)
+        d.value.save_as(path)
+        tab.locator("#file").set_input_files(path)
+        with tab.expect_response("**/upload/") as result:
+            tab.get_by_text("Import file").click()
+        print("upload", ext, result.value.json(), flush=True)
+        assert result.value.status == 200
+    tab.locator("#search").fill("Bright Works")
+    expect(tab.locator("tbody tr")).to_have_count(1)
+    tab.locator("tbody tr").first.click()
+    with tab.expect_download() as d:
+        tab.locator("#bill-link").click()
+    assert d.value.path().read_bytes().startswith(b"%PDF")
+    tab.locator("#change [name=amount]").fill("250.15")
+    tab.locator("#change button").click()
+    expect(tab.locator("td.amount")).to_have_text("₹2,329.85")
+    tab.locator(".prompt input").fill("What is pending for Bright Works?")
+    tab.locator(".prompt .ask button").click()
+    expect(tab.locator(".message").last).to_contain_text("2,329.85")
+    url = tab.locator(".message a").first.get_attribute("href")
+    print("chat answer", tab.locator(".message").last.inner_text())
+    other = visit()
+    assert other.request.get("http://127.0.0.1:8000" + url).status == 404
+    other.locator("#search").fill("Bright Works")
+    expect(other.locator(".empty")).to_be_visible()
+    print("isolation OK")
+    for section in ["receivable", "payable", "due", "disputes", "recurring", "reports", "billing"]:
+        tab.locator('nav [href="?section=' + section + '"]').click()
+        if section == "reports":
+            for button in tab.locator("[data-report]").all():
+                with tab.expect_download() as d:
+                    button.click()
+                assert d.value.path().read_bytes().startswith(b"%PDF")
+        elif section != "billing":
+            expect(tab.locator("tbody tr").first).to_be_visible()
+        print(section, "OK")
+    other.set_viewport_size({"width": 390, "height": 844})
+    other.wait_for_timeout(400)
+    assert other.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    for session in (tab, other):
+        session.locator(".exit").click()
+        expect(session.locator("#user")).to_be_visible()
+    print(errors)
+    assert not errors
+    browser.close()
