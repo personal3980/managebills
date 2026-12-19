@@ -2,14 +2,12 @@
 
 from dataclasses import dataclass
 from decimal import Decimal
-from io import BytesIO
 from pathlib import Path
 
 from reportlab.lib.colors import HexColor
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.pdfgen.canvas import Canvas
 
 FONTS = Path(__file__).resolve().parent.parent / "fonts"
 for name, weight in [("Pen", "Regular"), ("PenBold", "Bold")]:
@@ -122,13 +120,8 @@ def money(amount, currency):
     return f"({value})" if amount < 0 else value
 
 
-def render(client, kind, start, end, reports):
-    book = account(kind, reports)
-    buf = BytesIO()
+def draw_summary(page, client, kind, start, end, book, pages):
     width, height = landscape(A4)
-    page = Canvas(buf, pagesize=(width, height))
-    page.setTitle(f"{book.title} - {client.name} - {end}")
-    page.setAuthor("ManageBills")
     page.setFillColor(HexColor("#fffef9"))
     page.rect(0, 0, width, height, fill=1, stroke=0)
     mid = width / 2
@@ -249,14 +242,10 @@ def render(client, kind, start, end, reports):
         "balance": "Figures in parentheses are deductions from the corresponding balance.",
     }
     write(margin, bottom - 30, notes[kind], 12)
-    write(
-        margin,
-        32,
-        "Based on recorded bills, settlements and journal entries.",
-        9,
-        "Helvetica",
-        color="#586d89",
-    )
-    write(width - margin, 32, "ManageBills   /   1 of 1", 9, "Helvetica", "right", "#586d89")
-    page.save()
-    return buf.getvalue()
+    note = "No entries in this financial year."
+    if pages > 1:
+        detail = "page 2" if pages == 2 else f"pages 2 to {pages}"
+        note = f"Individual entries on {detail}"
+    write(margin, 32, note, 9, "Helvetica", color="#586d89")
+    write(width - margin, 32, f"ManageBills   /   1 of {pages}", 9, "Helvetica", "right", "#586d89")
+    page.showPage()

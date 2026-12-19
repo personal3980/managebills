@@ -74,6 +74,7 @@ class Bill(models.Model):
     kind = models.CharField(max_length=12, choices=KINDS)
     category = models.CharField(max_length=15, choices=CATEGORIES)
     issued = models.DateField()
+    issued_time = models.TimeField(null=True, blank=True)
     due = models.DateField(db_index=True)
     total = models.DecimalField(**money)
     description = models.TextField(blank=True)
@@ -96,6 +97,7 @@ class Bill(models.Model):
 class Settlement(models.Model):
     bill = models.ForeignKey(Bill, on_delete=models.CASCADE, related_name="settlements")
     date = models.DateField()
+    time = models.TimeField(null=True, blank=True)
     amount = models.DecimalField(**money)
 
 
@@ -156,6 +158,7 @@ class JournalEntry(models.Model):
     ]
     client = models.ForeignKey(Client, on_delete=models.CASCADE)
     date = models.DateField()
+    time = models.TimeField(null=True, blank=True)
     debit = models.CharField(max_length=16, choices=ACCOUNTS)
     credit = models.CharField(max_length=16, choices=ACCOUNTS)
     amount = models.DecimalField(**money)

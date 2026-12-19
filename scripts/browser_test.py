@@ -1,5 +1,6 @@
 """Optional end-to-end test against a local instance in key-free mode, using Chrome."""
 
+import csv
 import tempfile
 from pathlib import Path
 
@@ -65,10 +66,28 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     for section in ["receivable", "payable", "due", "disputes", "recurring", "reports", "billing"]:
         tab.locator('nav [href="?section=' + section + '"]').click()
         if section == "reports":
-            for button in tab.locator("[data-report]").all():
-                with tab.expect_download() as d:
-                    button.click()
-                assert d.value.path().read_bytes().startswith(b"%PDF")
+            buttons = tab.locator("[data-report]")
+            expect(buttons).to_have_count(8)
+            for index in [0, 1]:
+                year = tab.locator("#year").select_option(index=index)[0]
+                for button in buttons.all():
+                    with tab.expect_download() as d:
+                        button.click()
+                    file = d.value
+                    assert year in file.suggested_filename
+                    if button.get_attribute("data-format") == "csv":
+                        with file.path().open(encoding="utf-8-sig") as stream:
+                            rows = csv.DictReader(stream)
+                            assert "Debit" in rows.fieldnames and "Credit" in rows.fieldnames
+                            if index == 0 and button.get_attribute("data-report") == "journal":
+                                assert any(
+                                    row["Reference"] == "INV-8801"
+                                    and row["Time"]
+                                    and row["Debit"] == "250.15"
+                                    for row in rows
+                                )
+                    else:
+                        assert file.path().read_bytes().startswith(b"%PDF")
         elif section != "billing":
             expect(tab.locator("tbody tr").first).to_be_visible()
         print(section, "OK")

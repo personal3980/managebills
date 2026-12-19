@@ -88,11 +88,16 @@
         <small>Answers use only this workspace. {% if not ai_enabled %}Local search mode · OpenAI is not configured.{% endif %}</small>
       </section>
       <section id="reports" class="panel tools" hidden>
-        <label>Financial year <select id="year">{% for year in years %}<option value="{{ year }}">{{ year }}</option>{% endfor %}</select></label>
-        <a data-report="trading"><i data-lucide="file-chart-column"></i> Trading account <span>Download PDF <i data-lucide="download"></i></span></a>
-        <a data-report="profit"><i data-lucide="chart-no-axes-combined"></i> Profit and loss account <span>Download PDF <i data-lucide="download"></i></span></a>
-        <a data-report="balance"><i data-lucide="scale"></i> Balance sheet <span>Download PDF <i data-lucide="download"></i></span></a>
-        <p>Based on your bills, settlements and journal entries. Check inventory, opening balances and tax adjustments with your accountant.</p>
+        <label>Financial year <select id="year">{% for year in years %}<option value="{{ year }}"{% if year == current_year %} selected{% endif %}>{{ year }}</option>{% endfor %}</select></label>
+        {% for kind, info in exports.items %}
+        <article class="report-row">
+          <span class="report-icon"><i data-lucide="{{ info.1 }}"></i></span>
+          <div><strong>{{ info.0 }}</strong><small>{{ info.2 }}</small></div>
+          <a class="secondary" data-report="{{ kind }}" aria-label="Download {{ info.0 }} PDF"><i data-lucide="download"></i> PDF</a>
+          <a class="secondary" data-report="{{ kind }}" data-format="csv" aria-label="Download {{ info.0 }} CSV"><i data-lucide="download"></i> CSV</a>
+        </article>
+        {% endfor %}
+        <p>Statement PDFs include a summary followed by individual entries. CSV files contain the entries only. Times appear when recorded.</p>
       </section>
       <section id="billing" class="panel tools" hidden>
         <h2>Current plan · {% if expires %}Demo{% else %}{{ client.plan|default:"Unassigned" }}{% endif %}</h2>

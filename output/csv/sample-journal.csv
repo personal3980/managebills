@@ -1,0 +1,16 @@
+﻿Date,Time,Type,Reference,Party or memo,Debit account,Debit,Credit account,Credit,Currency
+2026-11-14,,Invoice,SI-2514,Iris Retail,Receivables,32450.00,Sales,32450.00,INR
+2026-11-24,09:25:00,Invoice,SI-8401,Maple & Finch,Receivables,16800.00,Sales,16800.00,INR
+2026-11-25,,Bill,PO-4712,Banyan Paper Mills,Purchases,18900.00,Payables,18900.00,INR
+2026-12-03,,Receipt,SI-2514,Iris Retail,Cash and bank,10000.00,Receivables,10000.00,INR
+2026-12-05,14:08:20,Receipt,SI-8401,Maple & Finch,Cash and bank,4800.00,Receivables,4800.00,INR
+2026-12-06,,Bill,FA-0318,Orchard Machines,Other assets,7850.00,Payables,7850.00,INR
+2026-12-11,11:15:00,Bill,PO-1638,Terra Boards,Purchases,4360.00,Payables,4360.00,INR
+2026-12-12,,Payment,PO-4712,Banyan Paper Mills,Payables,6300.00,Cash and bank,6300.00,INR
+2026-12-15,16:40:00,Bill,UT-2386,Silverline Networks,Expenses,1450.00,Payables,1450.00,INR
+2026-12-16,,Payment,FA-0318,Orchard Machines,Payables,7850.00,Cash and bank,7850.00,INR
+2026-12-17,,Bill,RE-0612,Eastgate Offices,Expenses,12500.00,Payables,12500.00,INR
+2026-12-19,,Invoice,INV-8801,Bright Works,Receivables,2580.00,Sales,2580.00,INR
+2026-12-19,,Bill,PV-1067,Marigold Press,Expenses,3250.00,Payables,3250.00,INR
+2026-12-19,,Bill,VCH-402,Cedar Print,Expenses,1460.00,Payables,1460.00,INR
+2026-12-19,,Payment,PV-1067,Marigold Press,Payables,3250.00,Cash and bank,3250.00,INR

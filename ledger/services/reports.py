@@ -6,36 +6,51 @@ from decimal import Decimal
 
 from dateutil.relativedelta import relativedelta
 
-from ledger.models import JournalEntry
+from . import invoices, journal, register
 
-from . import accounts, invoices
-from .books import balance_rows
+TITLES = {
+    "trading": "Trading account",
+    "profit": "Profit and loss account",
+    "balance": "Balance sheet",
+}
+EXPORTS = {
+    "trading": (TITLES["trading"], "file-chart-column", "Sales, purchases and stock movements"),
+    "profit": (TITLES["profit"], "chart-no-axes-combined", "Gross result, income and expenses"),
+    "balance": (TITLES["balance"], "scale", "Opening balances, movements and closing position"),
+    "journal": (
+        "Debit and credit register",
+        "book-open",
+        "Every transaction with both accounts side by side",
+    ),
+}
 
-TITLES = {"trading": "Trading account", "profit": "Profit and loss", "balance": "Balance sheet"}
+
+def period(client, year):
+    start = date(year, client.fiscal_month, 1)
+    end = start + relativedelta(years=1, days=-1)
+    return start, end
 
 
 def statements(client, year):
-    start = date(year, client.fiscal_month, 1)
-    end = start + relativedelta(years=1, days=-1)
-    activity, balances = defaultdict(Decimal), defaultdict(Decimal)
+    start, end = period(client, year)
+    activity, balances, opening = defaultdict(Decimal), defaultdict(Decimal), defaultdict(Decimal)
+    entries = []
     expenses = defaultdict(Decimal)
-    for row in balance_rows(client, end).filter(issued__lte=end).iterator(chunk_size=500):
-        sale = row.kind == "receivable"
-        signed = -row.total if sale else row.total
-        balances[row.category] += signed
-        balances["cash"] += row.paid if sale else -row.paid
-        balances["receivables" if sale else "payables"] += row.balance if sale else -row.balance
-        if row.issued >= start:
-            activity[row.category] += signed
-            if row.category == "expense":
-                expenses[row.party.name] += signed
     stock_adjustment = Decimal(0)
-    for entry in JournalEntry.objects.filter(client=client, date__lte=end):
-        if entry.date >= start and {entry.debit, entry.credit} == {"inventory", "purchases"}:
+    for entry in journal.postings(client, end):
+        balances[entry.debit] += entry.amount
+        balances[entry.credit] -= entry.amount
+        if entry.day < start:
+            opening[entry.debit] += entry.amount
+            opening[entry.credit] -= entry.amount
+            continue
+        entries.append(entry)
+        if entry.source == "Bill" and entry.debit == "expense":
+            expenses[entry.particulars] += entry.amount
+        activity[entry.debit] += entry.amount
+        activity[entry.credit] -= entry.amount
+        if {entry.debit, entry.credit} == {"inventory", "purchases"}:
             stock_adjustment += entry.amount if entry.debit == "inventory" else -entry.amount
-        for book in [balances, activity] if entry.date >= start else [balances]:
-            book[entry.debit] += entry.amount
-            book[entry.credit] -= entry.amount
     gross = -activity["sales"] - activity["purchases"]
     profit = gross - activity["income"] - activity["expense"]
     assets = sum(balances[a] for a in ("cash", "receivables", "inventory", "asset"))
@@ -44,7 +59,7 @@ def statements(client, year):
     # Present overdrafts and advances on the opposite side of the balance sheet.
     reclassified = sum(max(0, -balances[name]) for name in ("cash", "receivables"))
     reclassified += max(0, balances["payables"])
-    # Keep the account on one folio. Include all remaining suppliers and adjustments.
+    # The summary covers the largest suppliers. The register retains every entry.
     detail = sorted(expenses.items(), key=lambda item: (-item[1], item[0]))[:4]
     remaining = activity["expense"] - sum(value for _, value in detail)
     if remaining:
@@ -63,6 +78,8 @@ def statements(client, year):
                 ("Gross profit / (loss)", gross),
             ],
             "expense_detail": detail,
+            "entries": entries,
+            "opening": opening,
             "profit": [
                 ("Gross profit / (loss)", gross),
                 ("Other income", -activity["income"]),
@@ -85,9 +102,26 @@ def statements(client, year):
     )
 
 
+def export_data(client, kind, year):
+    if kind == "journal":
+        start, end = period(client, year)
+        rows = journal.postings(client, end, start)
+        reports = None
+        opening = {}
+    else:
+        start, end, reports = statements(client, year)
+        rows, opening = reports["entries"], reports["opening"]
+    return start, end, reports, list(journal.details(kind, rows, start, opening))
+
+
 def statement_pdf(client, kind, year):
-    start, end, reports = statements(client, year)
-    return accounts.render(client, kind, start, end, reports)
+    start, end, reports, entries = export_data(client, kind, year)
+    return register.render(client, kind, start, end, reports, entries)
+
+
+def statement_csv(client, kind, year):
+    *_, entries = export_data(client, kind, year)
+    return journal.as_csv(entries, client.currency)
 
 
 def bill_pdf(client, bill, as_of):

@@ -35,7 +35,7 @@ class PlanAdmin(admin.ModelAdmin):
 
 @admin.register(JournalEntry)
 class JournalAdmin(admin.ModelAdmin):
-    list_display = ["client", "date", "debit", "credit", "amount", "memo"]
+    list_display = ["client", "date", "time", "debit", "credit", "amount", "memo"]
     list_filter = ["client", "date"]
 
 

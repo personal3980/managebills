@@ -30,7 +30,7 @@ const titles = {
   disputes: ['Disputes', 'Review open disputes and resolve outstanding issues.'],
   recurring: ['Recurring payments', 'Upcoming dates projected from recurring payables.'],
   chat: ['AI assistant', 'Ask questions about your workspace.'],
-  reports: ['Reports', 'Download your financial statements.'],
+  reports: ['Reports', 'Download statements and dated entries as PDF or CSV.'],
   billing: ['Plan & billing', 'Manage your plan and review payments.'],
 };
 let section, sort, desc, page, pages, bills, chart, pending, debounce, toastTimeout;
@@ -453,9 +453,10 @@ $('#year option').each(function () {
 });
 $('#year')
   .on('change', function () {
-    $('[data-report]').each(
-      (_, a) => (a.href = '/reports/' + this.value + '/' + a.dataset.report + '/'),
-    );
+    $('[data-report]').each((_, a) => {
+      const suffix = a.dataset.format === 'csv' ? 'csv/' : '';
+      a.href = '/reports/' + this.value + '/' + a.dataset.report + '/' + suffix;
+    });
   })
   .trigger('change');
 $('[data-plan]').on('click', function () {

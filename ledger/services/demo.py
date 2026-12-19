@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import time, timedelta
 
 from dateutil.relativedelta import relativedelta
 from django.db import transaction
@@ -46,10 +46,12 @@ def seed(client):
                     kind="payable" if outgoing else "receivable",
                     currency=client.currency,
                     issued=day,
+                    issued_time=time(9 + i % 5, (7 * index + 12) % 60),
                     due=day + timedelta(days=12 if i % 2 else 30),
                     total=amount,
                     paid=amount if paid else 0,
                     paid_on=day if paid else None,
+                    paid_time=time(15 + i % 3, (11 * index + 5) % 60) if paid else None,
                     disputed=amount // 2 if disputed else 0,
                     disputed_on=day if disputed else None,
                     reason="Quantity mismatch" if disputed else "",

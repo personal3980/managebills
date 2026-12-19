@@ -877,7 +877,7 @@ td .icon {
 .tools p {
   margin: 20px 0;
 }
-.tools a,
+.report-row,
 .tools > div {
   display: flex;
   align-items: center;
@@ -885,16 +885,38 @@ td .icon {
   border-top: 1px solid var(--line);
   padding: 20px 0;
 }
-.tools a span,
 .tools > div :last-child {
   margin-left: auto;
 }
-.tools a span {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 13px;
+.report-row > div {
+  flex: 1;
+}
+.report-row small {
+  display: block;
+  margin-top: 4px;
+}
+.report-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  background: #f1efff;
   color: var(--violet);
+  border-radius: 11px;
+}
+.report-row a.secondary {
+  color: var(--violet);
+  height: 36px;
+  padding: 0 13px;
+}
+.report-row a[data-format='csv'] {
+  color: #07725d;
+}
+#reports p {
+  margin: 0;
+  font-size: 13px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
 }
 .tools select {
   margin: 0 0 23px 15px;
@@ -1423,11 +1445,27 @@ dialog h2 {
   .tools {
     padding: 16px;
   }
-  .tools a span {
-    font-size: 0;
+  .report-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 11px;
+    padding: 15px 0;
   }
-  .tools a {
-    gap: 8px;
+  .report-row > div {
+    grid-column: span 2;
+  }
+  .report-icon {
+    display: none;
+  }
+  #reports label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  #reports select {
+    margin: 0 0 16px;
   }
   .paging {
     padding: 14px;

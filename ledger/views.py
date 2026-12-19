@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation
 from django.conf import settings
 from django.contrib.auth import logout
 from django.db import transaction
+from django.db.models import Max, Min
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -13,7 +14,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from .access import current_client, workspace
-from .models import Bill, Dispute, Plan, Settlement
+from .models import Bill, Dispute, JournalEntry, Plan, Settlement
 from .services import assistant, books, demo, imports, reports, samples, vectors
 
 log = logging.getLogger(__name__)
@@ -31,12 +32,14 @@ def home(request):
         return redirect("login")
     today = timezone.localdate()
     year = today.year - int(today.month < client.fiscal_month)
-    first = (
-        Bill.objects.filter(party__client=client)
-        .order_by("issued")
-        .values_list("issued", flat=True)
-        .first()
-    )
+    dates = [today]
+    for records, field in [
+        (Bill.objects.filter(party__client=client, document__client=client), "issued"),
+        (JournalEntry.objects.filter(client=client), "date"),
+    ]:
+        bounds = records.aggregate(first=Min(field), last=Max(field))
+        dates.extend(d for d in bounds.values() if d)
+    years = [d.year - int(d.month < client.fiscal_month) for d in dates]
     return render(
         request,
         "workspace.html",
@@ -44,14 +47,9 @@ def home(request):
             "client": client,
             "samples": samples.FILES,
             "expires": int(client.demo_until.timestamp()) if client.demo_until else "",
-            "years": range(
-                year,
-                min(
-                    year - 4, first.year - int(first.month < client.fiscal_month) if first else year
-                )
-                - 1,
-                -1,
-            ),
+            "years": range(max(years), min(year - 4, min(years)) - 1, -1),
+            "current_year": year,
+            "exports": reports.EXPORTS,
             "plans": Plan.objects.filter(active=True),
             "payments": client.payment_set.order_by("-created")[:10],
             "ai_enabled": bool(settings.OPENAI_CHAT_API_KEY),
@@ -149,9 +147,15 @@ def bill_pdf(request, client, pk):
 
 
 @workspace
-def report(request, client, year, kind):
-    if kind not in reports.TITLES or not 1001 <= year <= 9997:
+def report(request, client, year, kind, csv=False):
+    if kind not in reports.EXPORTS or not 1001 <= year <= 9997:
         raise Http404
+    if csv:
+        return download(
+            reports.statement_csv(client, kind, year),
+            f"{kind}-{year}.csv",
+            "text/csv; charset=utf-8",
+        )
     return download(reports.statement_pdf(client, kind, year), f"{kind}-{year}.pdf")
 
 
@@ -159,7 +163,8 @@ def report(request, client, year, kind):
 @workspace
 @transaction.atomic
 def update(request, client, pk):
-    today = timezone.localdate()
+    now = timezone.localtime()
+    today = now.date()
     get_object_or_404(
         Bill.objects.select_for_update(), party__client=client, document__client=client, pk=pk
     )
@@ -185,7 +190,9 @@ def update(request, client, pk):
                 status=400,
             )
         if action == "pay":
-            Settlement.objects.create(bill=bill, date=today, amount=amount)
+            Settlement.objects.create(
+                bill=bill, date=today, time=now.time().replace(microsecond=0), amount=amount
+            )
         elif action == "dispute":
             Dispute.objects.create(
                 bill=bill, opened=today, amount=amount, reason=request.POST.get("reason", "")[:240]

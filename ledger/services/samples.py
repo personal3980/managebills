@@ -38,6 +38,7 @@ HEADINGS = {
     "Description": "description",
 }
 COLUMNS = {label.lower(): name for label, name in HEADINGS.items()}
+COLUMNS.update({"issue time": "issued_time", "payment time": "paid_time"})
 NOTICE = "SAMPLE DOCUMENT   /   FOR PRACTICE ONLY"
 NAVY = "#14304a"
 TEAL = "#00796d"
@@ -139,6 +140,8 @@ def register(client, excel=False):
                 "sales",
                 "none",
                 "Window signage and installation",
+                "09:25:00",
+                "14:08:20",
             ],
             [
                 "PO-1638",
@@ -156,6 +159,8 @@ def register(client, excel=False):
                 "purchases",
                 "none",
                 "Recycled display boards",
+                "11:15:00",
+                None,
             ],
             [
                 "UT-2386",
@@ -173,12 +178,14 @@ def register(client, excel=False):
                 "expense",
                 "monthly",
                 "Business broadband",
+                "16:40:00",
+                None,
             ],
         ]
     if not excel:
         out = StringIO()
         writer = csv.writer(out)
-        writer.writerow(HEADINGS)
+        writer.writerow([*HEADINGS, "Issue time", "Payment time"])
         writer.writerows(rows)
         return out.getvalue()
 

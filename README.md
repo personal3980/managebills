@@ -16,7 +16,7 @@ Open [ManageBills](http://127.0.0.1:8000/). Select **Explore live demo** for an 
 1. Open **Upload bills**. Use **Select** to load a sample directly or click its name to download it. Choose **Import file** to post one document at a time.
 2. Search for **Bright Works** after importing the PDF. Open its row to download a bill, record a partial payment or open a dispute.
 3. Ask **What is pending for Bright Works?** Then try **How much is overdue?**, **Show disputed amounts by party**, **What was outstanding as of 2025-03-31?** or **Show payments by month** using dates in your data.
-4. Open **Reports**, choose a financial year and download a statement.
+4. Open **Reports**, select a financial year and choose **PDF** or **CSV** for a statement or the debit and credit register.
 
 The five samples cover ten distinct bills. The PDF sales invoice creates an open receivable. The PDF payment voucher posts an expense and its settlement. The text voucher creates an unpaid expense. The CSV and Excel registers include partial payments, open disputes, recurring bills and an asset purchase. Sample amounts use the workspace currency. Each sample uses fixed bill references to prevent duplicate posting.
 
@@ -90,6 +90,7 @@ INV-001,Oak Studio,receivable,2025-04-01,2025-04-30,1250.00,INR,sales,200.00,202
 | number, party | Required. A number must be unique per party and direction. |
 | kind | `receivable` or `payable` from the owner's perspective. |
 | issued, due | ISO calendar dates. Due must be on or after issue. |
+| issued_time, paid_time | Optional local times in `HH:MM:SS` format. The CSV sample uses the equivalent headers **Issue time** and **Payment time**. |
 | total, currency | Positive amount with up to two decimal places and the workspace's currency code. |
 | category | Receivables use `sales` or `income`. Payables use `purchases`, `expense` or `asset`. Defaults are sales and expense. |
 | paid, paid_on | Optional initial payment and its date. Additional payments can be recorded in the UI. |
@@ -128,11 +129,22 @@ Open any bill row to preview a sales invoice or a supplier bill, then choose **D
 
 PDF links in chat use the date of the answer for payment status, settlements and disputes. Demo exports are marked **Demo copy**. Both workspaces use the same A4 templates.
 
-## Financial statements
+## Financial statements and register
 
-Use **Reports** to select a year by its start date. Each landscape A4 statement has a ruled debit side on the left and credit side on the right, and both totals are checked before export. Gross profit or loss carries into the profit and loss account. Net profit or loss flows into equity. The balance sheet shows bank overdrafts under liabilities. Multiple expense suppliers are shown separately with additional amounts grouped into one row.
+In **Reports**, select a financial year by its start date. The first page of each statement PDF is a two-sided summary. The following pages show the individual transactions, including repeated payments against the same bill. The register opens directly to the table. Each row identifies the date, recorded time, reference, transaction type, party or journal memo, debit account, credit account and amounts.
 
-The trading account and profit and loss use activity in that year. The balance sheet includes all activity through the closing date. Payments affect cash and the open balance. Purchases count toward cost of sales unless adjusted for stock.
+| Report | Entries included |
+| --- | --- |
+| Trading account | Sales, purchases and stock movements during the year. |
+| Profit and loss account | Sales and purchases behind gross profit or loss, other income and expenses. |
+| Balance sheet | Opening balances by account, then all movements during the year. Earlier income and expenses carry into retained earnings. |
+| Debit and credit register | Each bill, receipt, payment and journal adjustment in the selected year, including settlements against older bills. |
+
+**Total posted** sums the amounts in each entry column. The summary calculates the financial result or closing position. Payments affect cash and the open balance. Disputes and subscription purchases do not create ledger entries.
+
+**CSV** downloads the same entry rows in UTF-8 with separate debit and credit columns. The file omits subtotal and total rows so it can be summed directly. The existing PDF endpoint is `/reports/<year>/<kind>/`. Add `csv/` for CSV. Valid kinds are `trading`, `profit`, `balance` and `journal`.
+
+Imports accept local ISO timestamps in `issued` and `paid_on` or separate time fields. For explicit midnight in Excel use a time column, since a date cell can also read as midnight. Payments entered in the app use the server's configured local time. Admin journal entries accept an optional time. Missing times appear as a dash in PDFs and a blank CSV cell. Run `python manage.py migrate` on existing installations to add these fields.
 
 These are management reports based on the records entered. They cannot infer opening capital, inventory valuation, depreciation, taxes or transactions missing from the documents. Supply appropriate entries through **Journal entries** and reconcile the output before financial use. Journal adjustments affect statements only. Customer-level balances come from bills and their dated events.
 
@@ -168,6 +180,7 @@ The Django suite requires permission to create and drop a separate `test_manageb
 | `ledger/payments.py` | Stripe Checkout and signed payment events |
 | `ledger/services/imports.py`, `ai.py`, `vectors.py` | Extraction, batch validation and indexing |
 | `ledger/services/assistant.py`, `books.py`, `reports.py` | Retrieval, ledger math and PDF generation |
+| `ledger/services/journal.py`, `register.py` | Double entries, CSV exports and paginated debit and credit tables |
 | `ledger/services/invoices.py`, `accounts.py`, `samples.py` | Bill PDFs, two-sided statements and sample documents |
 | `templates/`, `static/` | HTML, CSS, jQuery, Chart.js, Lucide and Inter |
 | `ledger/tests/`, `scripts/` | Automated tests and browser checks |

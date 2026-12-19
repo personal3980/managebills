@@ -15,8 +15,7 @@ from .base import LedgerCase
 
 def pdf_text(data):
     doc = PdfReader(BytesIO(data))
-    assert len(doc.pages) == 1
-    return doc.pages[0].extract_text()
+    return "\n".join(page.extract_text() for page in doc.pages)
 
 
 class StatementTests(LedgerCase):
@@ -90,6 +89,8 @@ class SampleTests(LedgerCase):
         self.assertEqual(bills.get(number="PV-1067").balance, 0)
         self.assertEqual(bills.get(number="VCH-402").balance, 1460)
         self.assertEqual(bills.get(number="PO-1638").disputed, 560)
+        self.assertEqual(str(bills.get(number="PO-1638").issued_time), "11:15:00")
+        self.assertEqual(str(bills.get(number="SI-8401").settlements.get().time), "14:08:20")
         self.assertEqual(bills.get(number="SI-2514").balance, 22450)
         self.assertEqual(bills.get(number="RE-0612").recurring, "monthly")
 
