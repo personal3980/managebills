@@ -69,8 +69,8 @@ def next_due(bill, today):
     return nth(n + 1) if nth(n) < today else nth(n)
 
 
-def serialize(b, today):
-    status = (
+def bill_status(b, today):
+    return (
         "Disputed"
         if b.disputed
         else "Paid"
@@ -83,12 +83,15 @@ def serialize(b, today):
         if b.paid
         else "Pending"
     )
+
+
+def serialize(b, today):
     return dict(
         id=b.id,
         number=b.number,
         party=b.party.name,
         kind=b.kind,
-        status=status,
+        status=bill_status(b, today),
         as_of=str(today),
         category=b.category,
         description=b.description,

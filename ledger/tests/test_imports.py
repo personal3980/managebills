@@ -10,7 +10,7 @@ from openpyxl import Workbook
 from PIL import Image
 
 from ledger.models import Bill, Document, Passage
-from ledger.services import demo, imports, reports
+from ledger.services import books, demo, imports, reports
 
 from .base import LedgerCase
 
@@ -135,7 +135,9 @@ class ImportTests(LedgerCase):
 
     @override_settings(OPENAI_CHAT_API_KEY="fixture")
     def test_unverified_pdf_never_commits(self, sync):
-        data = reports.pdf("Invoice", self.team, [("Amount", "2.00")])
+        self.bill()
+        day = date(2024, 4, 5)
+        data = reports.bill_pdf(self.team, books.balance_rows(self.team, day).get(), day)
         with patch.object(
             imports.ai, "parse", return_value=imports.Extraction(records=[], incomplete=True)
         ) as parse:

@@ -1102,18 +1102,136 @@ dialog h2 {
 .error:empty {
   display: none;
 }
-dl {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 12px;
+#details {
+  width: min(94%, 550px);
+  max-height: 94dvh;
 }
-dt {
-  color: var(--muted);
-}
-dd {
-  text-align: right;
-  font-weight: 550;
+.bill-paper {
+  --accent: #006f67;
+  --pale: #e3f4ef;
+  --navy: #132f49;
+  margin: 16px 0;
+  color: var(--navy);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--accent);
+  border-radius: 7px;
+  padding: 20px;
+  font-size: 13px;
   overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.bill-paper.purchase {
+  --accent: #684990;
+  --pale: #f0ecfa;
+}
+.paper-heading,
+.paper-summary,
+.paper-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+}
+.paper-heading {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.paper-summary {
+  padding: 16px 0;
+}
+.paper-heading > div,
+.paper-summary > div {
+  min-width: 0;
+}
+.paper-heading > div:last-child,
+.paper-summary > div:last-child {
+  text-align: right;
+}
+.paper-summary > div:last-child {
+  flex-shrink: 0;
+}
+.bill-paper strong {
+  display: block;
+  font-size: 16px;
+  letter-spacing: -0.3px;
+}
+.bill-paper small,
+.paper-line.headings {
+  display: block;
+  text-transform: uppercase;
+  font-size: 10px;
+  font-weight: 620;
+  letter-spacing: 0.5px;
+}
+.bill-paper .paper-type {
+  text-transform: uppercase;
+}
+.paper-ref {
+  color: var(--accent);
+}
+.paper-summary .status {
+  margin-top: 5px;
+}
+.paper-line {
+  padding: 10px;
+  align-items: baseline;
+}
+.paper-line.headings {
+  display: flex;
+  background: var(--navy);
+  color: white;
+}
+.paper-line.charge {
+  padding-block: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.charge-description {
+  white-space: pre-line;
+}
+.bill-paper .charge-category {
+  text-transform: capitalize;
+  letter-spacing: 0;
+  margin-top: 3px;
+  font-size: 11px;
+  font-weight: 450;
+}
+.charge-total {
+  max-width: 48%;
+  flex-shrink: 0;
+  text-align: right;
+}
+.paper-line.remaining {
+  color: var(--accent);
+  background: var(--pale);
+}
+.remaining strong {
+  text-align: right;
+}
+.bill-paper .dispute-note {
+  font-size: 12px;
+  margin: 10px 0 0;
+}
+.dispute-note:empty {
+  display: none;
+}
+@media (max-width: 500px) {
+  #details {
+    padding: 16px;
+  }
+  .bill-paper {
+    padding: 12px;
+    font-size: 12px;
+  }
+  .paper-heading,
+  .paper-summary,
+  .paper-line {
+    gap: 8px;
+  }
+  .bill-paper strong {
+    font-size: 14px;
+  }
+  .bill-paper .headings {
+    font-size: 9px;
+  }
 }
 #change {
   display: grid;

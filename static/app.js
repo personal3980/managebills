@@ -333,22 +333,34 @@ $('#file-form').on('submit', function (e) {
     });
 });
 function details(b) {
-  const dl = $('#details dl').empty();
   $('#details .error').empty();
-  for (const [k, v] of Object.entries({
-    'Bill no.': b.number,
-    Party: b.party,
-    Category: b.category,
-    ...(b.description ? { Description: b.description } : {}),
-    Issued: dateLabel(b.issued),
-    Due: dateLabel(b.due),
-    Total: currency.format(b.total),
-    Paid: currency.format(b.paid),
-    Balance: currency.format(b.balance),
-    Disputed: currency.format(b.disputed),
-  })) {
-    dl.append($('<dt>').text(k), $('<dd>').text(v));
-  }
+  const paper = $('.bill-paper').toggleClass('purchase', b.kind === 'payable');
+  const sale = b.kind === 'receivable';
+  const amount = new Intl.NumberFormat(workspace.currency === 'INR' ? 'en-IN' : 'en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  paper.find('.business-role').text(sale ? 'Issued by' : 'Billed to');
+  paper.find('.paper-type').text(sale ? 'Invoice' : 'Purchase bill');
+  paper.find('.paper-ref').text(b.number);
+  paper.find('.party-role').text(sale ? 'Bill to' : 'Supplier');
+  paper.find('.party-name').text(b.party);
+  paper
+    .find('.status')
+    .attr('class', 'status ' + b.status.toLowerCase())
+    .text(b.status);
+  paper.find('.issued-date').text(dateLabel(b.issued));
+  paper.find('.due-date').text(dateLabel(b.due));
+  paper.find('.charge-description').text(b.description || b.category);
+  const tags = [b.description && b.category, b.recurring !== 'none' && b.recurring].filter(Boolean);
+  paper.find('.charge-category').text(tags.join(' · '));
+  paper.find('.charge-total').text(amount.format(b.total));
+  paper.find('.paid-label').text(sale ? 'Payment received' : 'Amount paid');
+  paper.find('.charge-paid').text(amount.format(b.paid));
+  paper.find('.charge-balance').text(workspace.currency + ' ' + amount.format(b.balance));
+  paper
+    .find('.dispute-note')
+    .text(Number(b.disputed) ? currency.format(b.disputed) + ' of this balance is under dispute.' : '');
   $('#bill-link').attr('href', '/bills/' + b.id + '/pdf/');
   $('#change')
     .data('id', b.id)

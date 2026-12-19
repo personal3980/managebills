@@ -122,6 +122,12 @@ python manage.py reindex --full --client 1
 python manage.py purge_demos
 ```
 
+## Bill previews and PDF downloads
+
+Open any bill row to preview a sales invoice or a supplier bill, then choose **Download PDF**. Each PDF uses the recorded description and total as a single charge. The ledger does not store separate product prices, tax rates or bank details. Payments reduce the balance due. An open dispute stays in that balance and the PDF identifies the disputed and undisputed portions.
+
+PDF links in chat use the date of the answer for payment status, settlements and disputes. Demo exports are marked **Demo copy**. Both workspaces use the same A4 templates.
+
 ## Financial statements
 
 Use **Reports** to select a year by its start date. Each landscape A4 statement has a ruled debit side on the left and credit side on the right, and both totals are checked before export. Gross profit or loss carries into the profit and loss account. Net profit or loss flows into equity. The balance sheet shows bank overdrafts under liabilities. Multiple expense suppliers are shown separately with additional amounts grouped into one row.
@@ -162,9 +168,11 @@ The Django suite requires permission to create and drop a separate `test_manageb
 | `ledger/payments.py` | Stripe Checkout and signed payment events |
 | `ledger/services/imports.py`, `ai.py`, `vectors.py` | Extraction, batch validation and indexing |
 | `ledger/services/assistant.py`, `books.py`, `reports.py` | Retrieval, ledger math and PDF generation |
-| `ledger/services/accounts.py`, `samples.py` | Two-sided statements and sample documents |
+| `ledger/services/invoices.py`, `accounts.py`, `samples.py` | Bill PDFs, two-sided statements and sample documents |
 | `templates/`, `static/` | HTML, CSS, jQuery, Chart.js, Lucide and Inter |
 | `ledger/tests/`, `scripts/` | Automated tests and browser checks |
 | `var/` | Private runtime data excluded from Git |
 
-The handwritten account PDFs embed Kalam by Indian Type Foundry under the [SIL Open Font License](ledger/fonts/OFL.txt). The bundled frontend dependencies are served locally. Their licenses are in `static/vendor/`. Django supplies jQuery. For HTTPS deployments, set the public HTTPS origin in `SITE_URL`, update `ALLOWED_HOSTS` and set `SECURE_HSTS_SECONDS` after verifying HTTPS works. Review `python manage.py check --deploy`, use HTTPS, a private database user, request throttling for login and demo routes, spending controls, encrypted backups, monitoring and an appropriate data retention policy. This configuration targets a single local application process.
+The handwritten account PDFs embed [Kalam](ledger/fonts/OFL.txt) by Indian Type Foundry. Bill PDFs embed [Inter](ledger/fonts/inter/OFL.txt) in regular and bold weights. Both fonts use the SIL Open Font License. The bundled frontend dependencies are served locally. Their licenses are in `static/vendor/`. Django supplies jQuery.
+
+For HTTPS deployments, set the public HTTPS origin in `SITE_URL`, update `ALLOWED_HOSTS` and set `SECURE_HSTS_SECONDS` after verifying HTTPS works. Review `python manage.py check --deploy`, use HTTPS, a private database user, request throttling for login and demo routes, spending controls, encrypted backups, monitoring and an appropriate data retention policy. This configuration targets a single local application process.

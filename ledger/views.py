@@ -8,6 +8,7 @@ from django.db import transaction
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.text import slugify
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
@@ -142,7 +143,9 @@ def bill_pdf(request, client, pk):
     except ValueError as exc:
         raise Http404 from exc
     bill = get_object_or_404(books.balance_rows(client, day), pk=pk)
-    return download(reports.bill_pdf(client, bill, day), f"bill-{bill.pk}.pdf")
+    kind = "invoice" if bill.kind == "receivable" else "purchase-bill"
+    reference = slugify(bill.number) or bill.pk
+    return download(reports.bill_pdf(client, bill, day), f"{kind}-{reference}.pdf")
 
 
 @workspace

@@ -132,7 +132,21 @@
 </dialog>
 <dialog id="details">
   <div class="row"><h2>Bill details</h2><button class="icon close" aria-label="Close"><i data-lucide="x"></i></button></div>
-  <dl></dl>
+  <section class="bill-paper" aria-label="Bill preview">
+    <div class="paper-heading">
+      <div><small class="business-role"></small><strong>{{ client.name }}</strong></div>
+      <div><strong class="paper-type"></strong><b class="paper-ref"></b></div>
+    </div>
+    <div class="paper-summary">
+      <div><small class="party-role"></small><strong class="party-name"></strong><span class="status"></span></div>
+      <div><small>Issued</small><b class="issued-date"></b><small>Due</small><b class="due-date"></b></div>
+    </div>
+    <div class="paper-line headings"><span>Description</span><span>Amount ({{ client.currency }})</span></div>
+    <div class="paper-line charge"><div><span class="charge-description"></span><small class="charge-category"></small></div><b class="charge-total"></b></div>
+    <div class="paper-line applied"><span class="paid-label"></span><b class="charge-paid"></b></div>
+    <div class="paper-line remaining"><b>Balance due</b><strong class="charge-balance"></strong></div>
+    <p class="dispute-note"></p>
+  </section>
   <form id="change">
     <select name="action" aria-label="Action"><option value="pay">Record payment</option><option value="dispute">Open dispute</option><option value="resolve">Resolve all disputes</option></select>
     <input type="number" name="amount" min=".01" step=".01" placeholder="Amount" aria-label="Amount">
