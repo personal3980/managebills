@@ -1,6 +1,4 @@
-import csv
 from datetime import timedelta
-from io import StringIO
 
 from dateutil.relativedelta import relativedelta
 from django.db import transaction
@@ -8,7 +6,7 @@ from django.utils import timezone
 
 from ledger.models import Client, Document, RetiredIndex
 
-from . import vectors
+from . import samples, vectors
 from .imports import Record, store_records
 
 PARTIES = [
@@ -76,42 +74,14 @@ def create_demo():
 
 
 def sample(client, kind):
-    today = timezone.localdate()
-    row = dict(
-        number="VCH-402",
-        party="Cedar Print",
-        kind="payable",
-        issued=today,
-        due=today + timedelta(days=10),
-        total="1460.00",
-        currency=client.currency,
-        category="expense",
-    )
-    if kind == "csv":
-        out = StringIO()
-        writer = csv.DictWriter(out, fieldnames=row)
-        writer.writeheader()
-        for i in range(3):
-            writer.writerow(
-                {
-                    **row,
-                    "number": f"NEW-{i + 1}",
-                    "party": PARTIES[i],
-                    "total": (i + 1) * 1100,
-                    "category": "sales",
-                    "kind": "receivable",
-                }
-            )
-        return out.getvalue()
-    if kind == "pdf":
-        row.update(
-            number="INV-8801",
-            party="Bright Works",
-            kind="receivable",
-            category="sales",
-            total="2580",
-        )
-    return [f"{k}: {value}" for k, value in row.items()]
+    """Keep the same templates for guest and signed-in customers."""
+    if kind in ("csv", "xlsx"):
+        return samples.register(client, excel=kind == "xlsx")
+    if kind == "txt":
+        return samples.expense_slip(client)
+    if kind in ("pdf", "voucher"):
+        return samples.form_pdf(client, voucher=kind == "voucher")
+    raise ValueError("Unsupported sample format")
 
 
 def purge_expired():

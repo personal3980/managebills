@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     expect(tab.locator("#page")).to_have_text("2 / 8")
     tab.get_by_role("button", name="Party").click()
     expect(tab.locator("#page")).to_have_text("1 / 8")
-    for ext in ["csv", "txt", "pdf"]:
+    for ext in ["csv", "txt", "pdf", "voucher", "xlsx"]:
         tab.get_by_text("Upload bills", exact=True).first.click()
         with tab.expect_download() as d:
             tab.locator(f'[href="/samples/{ext}/"]').click()
@@ -34,6 +34,8 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
             tab.get_by_text("Import file").click()
         print("upload", ext, result.value.json(), flush=True)
         assert result.value.status == 200
+        assert result.value.json()["bills"] == {"csv": 3, "xlsx": 4}.get(ext, 1)
+        assert result.value.json()["indexed"]
     tab.locator("#search").fill("Bright Works")
     expect(tab.locator("tbody tr")).to_have_count(1)
     tab.locator("tbody tr").first.click()

@@ -90,7 +90,7 @@
       <section id="reports" class="panel tools" hidden>
         <label>Financial year <select id="year">{% for year in years %}<option value="{{ year }}">{{ year }}</option>{% endfor %}</select></label>
         <a data-report="trading"><i data-lucide="file-chart-column"></i> Trading account <span>Download PDF <i data-lucide="download"></i></span></a>
-        <a data-report="profit"><i data-lucide="chart-no-axes-combined"></i> Profit and loss <span>Download PDF <i data-lucide="download"></i></span></a>
+        <a data-report="profit"><i data-lucide="chart-no-axes-combined"></i> Profit and loss account <span>Download PDF <i data-lucide="download"></i></span></a>
         <a data-report="balance"><i data-lucide="scale"></i> Balance sheet <span>Download PDF <i data-lucide="download"></i></span></a>
         <p>Based on your bills, settlements and journal entries. Check inventory, opening balances and tax adjustments with your accountant.</p>
       </section>
@@ -114,8 +114,20 @@
     <p class="error" role="alert"></p>
     <button class="primary full">Import file</button>
   </form>
-  <h3>Download sample files</h3>
-  <div class="downloads"><a href="/samples/csv/">Bills.csv</a><a href="/samples/pdf/">Invoice.pdf</a><a href="/samples/txt/">Voucher.txt</a></div>
+  <h3>Sample documents</h3>
+  <div class="downloads">
+    {% for kind, name, title, detail in samples %}
+    <div>
+      <a href="/samples/{{ kind }}/" download="{{ name }}" aria-label="Download {{ title }}">
+        <span class="extension">{% if kind == "voucher" %}PDF{% else %}{{ kind|upper }}{% endif %}</span>
+        <span><b>{{ title }}</b><small>{{ detail }}</small></span>
+        <i data-lucide="download"></i>
+      </a>
+      <button type="button" class="pick" aria-label="Select {{ title }}">Select</button>
+    </div>
+    {% endfor %}
+  </div>
+  {% if not expires %}<p class="sample-note">Importing a sample adds it to your live books. Use the demo for practice.</p>{% endif %}
   <small>{% if ai_enabled %}Extraction and search use OpenAI.{% else %}Local mode supports these templates and text notes. Enable OpenAI for scans and free-form bills.{% endif %} {% if expires %}Demo data expires in 30 minutes. Use fictional data only.{% endif %}</small>
 </dialog>
 <dialog id="details">

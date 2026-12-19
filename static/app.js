@@ -276,7 +276,26 @@ $('[data-open]').on('click', () => {
   $('#upload .error').empty();
   $('#upload')[0].showModal();
 });
+$('.pick').on('click', async function () {
+  const link = this.previousElementSibling;
+  const error = $('#upload .error').empty();
+  const buttons = $('.pick, #file-form button').prop('disabled', true);
+  try {
+    const response = await fetch(link.href);
+    if (!response.ok || response.redirected) throw new Error();
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([await response.blob()], link.download));
+    $('#file')[0].files = transfer.files;
+    $('#file').trigger('change');
+    $('#file-form')[0].scrollIntoView({ block: 'nearest' });
+  } catch {
+    error.text('Could not select the file. Download it and choose it from your device.');
+  } finally {
+    buttons.prop('disabled', false);
+  }
+});
 $('#file').on('change', function () {
+  $('#upload .error').empty();
   $('#file-name').text(this.files[0]?.name || 'Choose a file or drop it here');
 });
 $('#file-form').on('submit', function (e) {
@@ -287,19 +306,19 @@ $('#file-form').on('submit', function (e) {
     return error.text('Select a non-empty file of up to 5 MB.');
   const data = new FormData();
   data.append('file', file);
+  $('.pick').prop('disabled', true);
   const button = $(this).find('button').prop('disabled', true).text('Reading and indexing…');
   post('/upload/', data, { processData: false, contentType: false })
     .done((result) => {
       this.reset();
       $('#file').trigger('change');
       $('#upload')[0].close();
+      const imported = [];
+      if (result.bills) imported.push(result.bills + (result.bills === 1 ? ' bill' : ' bills'));
+      if (result.notes)
+        imported.push(result.notes + (result.notes === 1 ? ' text section' : ' text sections'));
       notify(
-        'Imported ' +
-          result.bills +
-          ' bills and ' +
-          result.notes +
-          ' text sections.' +
-          (result.indexed ? '' : ' Search indexing pending.'),
+        'Imported ' + imported.join(' and ') + '.' + (result.indexed ? '' : ' Search indexing pending.'),
       );
       if (!$('#ledger').prop('hidden')) {
         page = 1;
@@ -308,7 +327,10 @@ $('#file-form').on('submit', function (e) {
       }
     })
     .fail((xhr) => error.text(xhr.responseJSON?.error || 'Could not import this file.'))
-    .always(() => button.prop('disabled', false).text('Import file'));
+    .always(() => {
+      $('.pick').prop('disabled', false);
+      button.prop('disabled', false).text('Import file');
+    });
 });
 function details(b) {
   const dl = $('#details dl').empty();

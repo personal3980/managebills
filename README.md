@@ -13,10 +13,14 @@ python -m uvicorn config.asgi:app --host 127.0.0.1 --port 8000
 
 Open [ManageBills](http://127.0.0.1:8000/). Select **Explore live demo** for an isolated 30-minute workspace with 60 sample bills. No account is required. Use two independent browser profiles to try separate demos. Tabs in one profile share a session.
 
-1. Open **Upload bills** and download the CSV, PDF invoice or text voucher. Import one file at a time.
+1. Open **Upload bills**. Use **Select** to load a sample directly or click its name to download it. Choose **Import file** to post one document at a time.
 2. Search for **Bright Works** after importing the PDF. Open its row to download a bill, record a partial payment or open a dispute.
 3. Ask **What is pending for Bright Works?** Then try **How much is overdue?**, **Show disputed amounts by party**, **What was outstanding as of 2025-03-31?** or **Show payments by month** using dates in your data.
 4. Open **Reports**, choose a financial year and download a statement.
+
+The five samples cover ten distinct bills. The PDF sales invoice creates an open receivable. The PDF payment voucher posts an expense and its settlement. The text voucher creates an unpaid expense. The CSV and Excel registers include partial payments, open disputes, recurring bills and an asset purchase. Sample amounts use the workspace currency. Each sample uses fixed bill references to prevent duplicate posting.
+
+**Importing samples in a signed-in account changes its books.** Downloads and selection alone do not post anything. Use the demo for practice.
 
 The demo cannot make purchases or sign in to admin. Use fictional documents. Access closes at the original deadline even if the visitor keeps using the site. The server checks every 10 seconds for expired clients, sessions, related MySQL records and Chroma collections. A disconnected server performs cleanup on its next startup. Physical deletion can lag during outages. Failed Chroma deletions retain only a random namespace in the retry table. Local cleanup does not control retention at third-party processors or in backups.
 
@@ -74,7 +78,7 @@ Each bill belongs to one counterparty and source document. Both relationships mu
 
 The server accepts **one non-empty file of at most 5 MiB (5,242,880 bytes)** per request for every user. CSV is UTF-8. Excel supports XLSX with a header row on each populated worksheet. DOCX reads paragraph text. PDF supports unlocked files. Scans can use PNG, JPEG or WebP. Expanded Office archives are limited to 40 MiB and images to 30 megapixels.
 
-The sample upload format is also accepted without an API key.
+The importer reads the visible fields of the sample documents directly, even with OpenAI enabled. For the invoice and payment voucher it checks each quantity times its rate, the subtotal and the final amount. The CSV and Excel samples use readable column headings mapped to the fields below. This compact upload format also works without an API key.
 
 ```csv
 number,party,kind,issued,due,total,currency,category,paid,paid_on,disputed,disputed_on,reason,recurring,description
@@ -120,7 +124,9 @@ python manage.py purge_demos
 
 ## Financial statements
 
-Use **Reports** to select a year by its start date. The trading account and profit and loss use activity in that year. The balance sheet includes all activity through the closing date. Payments affect cash and the open balance. Purchases count toward cost of sales unless adjusted for stock.
+Use **Reports** to select a year by its start date. Each landscape A4 statement has a ruled debit side on the left and credit side on the right, and both totals are checked before export. Gross profit or loss carries into the profit and loss account. Net profit or loss flows into equity. The balance sheet shows bank overdrafts under liabilities. Multiple expense suppliers are shown separately with additional amounts grouped into one row.
+
+The trading account and profit and loss use activity in that year. The balance sheet includes all activity through the closing date. Payments affect cash and the open balance. Purchases count toward cost of sales unless adjusted for stock.
 
 These are management reports based on the records entered. They cannot infer opening capital, inventory valuation, depreciation, taxes or transactions missing from the documents. Supply appropriate entries through **Journal entries** and reconcile the output before financial use. Journal adjustments affect statements only. Customer-level balances come from bills and their dated events.
 
@@ -156,8 +162,9 @@ The Django suite requires permission to create and drop a separate `test_manageb
 | `ledger/payments.py` | Stripe Checkout and signed payment events |
 | `ledger/services/imports.py`, `ai.py`, `vectors.py` | Extraction, batch validation and indexing |
 | `ledger/services/assistant.py`, `books.py`, `reports.py` | Retrieval, ledger math and PDF generation |
+| `ledger/services/accounts.py`, `samples.py` | Two-sided statements and sample documents |
 | `templates/`, `static/` | HTML, CSS, jQuery, Chart.js, Lucide and Inter |
 | `ledger/tests/`, `scripts/` | Automated tests and browser checks |
 | `var/` | Private runtime data excluded from Git |
 
-The bundled frontend dependencies are served locally. Their licenses are in `static/vendor/`. Django supplies jQuery. For HTTPS deployments, set the public HTTPS origin in `SITE_URL`, update `ALLOWED_HOSTS` and set `SECURE_HSTS_SECONDS` after verifying HTTPS works. Review `python manage.py check --deploy`, use HTTPS, a private database user, request throttling for login and demo routes, spending controls, encrypted backups, monitoring and an appropriate data retention policy. This configuration targets a single local application process.
+The handwritten account PDFs embed Kalam by Indian Type Foundry under the [SIL Open Font License](ledger/fonts/OFL.txt). The bundled frontend dependencies are served locally. Their licenses are in `static/vendor/`. Django supplies jQuery. For HTTPS deployments, set the public HTTPS origin in `SITE_URL`, update `ALLOWED_HOSTS` and set `SECURE_HSTS_SECONDS` after verifying HTTPS works. Review `python manage.py check --deploy`, use HTTPS, a private database user, request throttling for login and demo routes, spending controls, encrypted backups, monitoring and an appropriate data retention policy. This configuration targets a single local application process.

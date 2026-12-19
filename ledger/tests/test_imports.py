@@ -52,9 +52,9 @@ class ImportTests(LedgerCase):
         with self.assertRaises(imports.ImportIssue):
             imports.ingest(self.team, upload("copy.csv", data))
         with self.assertRaises(imports.ImportIssue):
-            imports.ingest(self.team, upload("duplicate.csv", data.replace("NEW-1", "NEW-4")))
+            imports.ingest(self.team, upload("duplicate.csv", data.replace("SI-8401", "SI-8404")))
         self.assertEqual(Bill.objects.count(), 6)
-        self.assertFalse(Bill.objects.filter(number="NEW-4").exists())
+        self.assertFalse(Bill.objects.filter(number="SI-8404").exists())
 
     def test_validation_before_writes(self, sync):
         text = "\n".join(demo.sample(self.team, "txt"))

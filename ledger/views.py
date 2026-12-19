@@ -13,7 +13,7 @@ from django.views.decorators.http import require_POST
 
 from .access import current_client, workspace
 from .models import Bill, Dispute, Plan, Settlement
-from .services import assistant, books, demo, imports, reports, vectors
+from .services import assistant, books, demo, imports, reports, samples, vectors
 
 log = logging.getLogger(__name__)
 
@@ -41,6 +41,7 @@ def home(request):
         "workspace.html",
         {
             "client": client,
+            "samples": samples.FILES,
             "expires": int(client.demo_until.timestamp()) if client.demo_until else "",
             "years": range(
                 year,
@@ -118,10 +119,14 @@ def sample(request, client, kind):
         return download(demo.sample(client, kind), "bills.csv", "text/csv")
     if kind == "txt":
         return download("\n".join(demo.sample(client, kind)), "voucher.txt", "text/plain")
-    if kind == "pdf":
+    if kind in ("pdf", "voucher"):
+        filename = "invoice.pdf" if kind == "pdf" else "payment-voucher.pdf"
+        return download(demo.sample(client, kind), filename)
+    if kind == "xlsx":
         return download(
-            reports.pdf("Sample invoice", client, [(s, "") for s in demo.sample(client, kind)]),
-            "invoice.pdf",
+            demo.sample(client, kind),
+            "bill-register.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
     raise Http404
 
