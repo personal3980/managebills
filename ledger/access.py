@@ -10,7 +10,7 @@ from .models import Client
 def current_client(request):
     if request.user.is_authenticated:
         return Client.objects.filter(
-            owner=request.user, active=True, demo_until__isnull=True
+            owner=request.user, active=True, requires_purchase=False, demo_until__isnull=True
         ).first()
     demo_id = request.session.get("demo_id")
     if demo_id:

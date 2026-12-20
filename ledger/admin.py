@@ -7,8 +7,8 @@ admin.site.site_header = "ManageBills administration"
 
 @admin.register(Client)
 class ClientAdmin(admin.ModelAdmin):
-    list_display = ["name", "owner", "plan", "currency", "active"]
-    list_filter = ["active", "plan"]
+    list_display = ["name", "owner", "plan", "currency", "active", "requires_purchase"]
+    list_filter = ["active", "requires_purchase", "plan"]
     search_fields = ["name", "owner__username"]
     actions = ["activate", "deactivate"]
 
@@ -16,7 +16,12 @@ class ClientAdmin(admin.ModelAdmin):
         return super().get_queryset(request).filter(demo_until__isnull=True)
 
     def get_readonly_fields(self, request, obj=None):
-        return ("currency",) if obj and obj.currency_locked else ()
+        fields = ["requires_purchase"]
+        if obj and obj.requires_purchase:
+            fields.append("plan")
+        if obj and obj.currency_locked:
+            fields.append("currency")
+        return fields
 
     @admin.action(description="Activate clients")
     def activate(self, request, queryset):
@@ -29,7 +34,7 @@ class ClientAdmin(admin.ModelAdmin):
 
 @admin.register(Plan)
 class PlanAdmin(admin.ModelAdmin):
-    list_display = ["name", "price", "currency", "active"]
+    list_display = ["name", "price", "currency", "test_only", "active"]
     list_editable = ["price", "active"]
 
 

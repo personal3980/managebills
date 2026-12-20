@@ -16,6 +16,9 @@ class Plan(models.Model):
     price = models.DecimalField(**money)
     currency = models.CharField(**currency)
     active = models.BooleanField(default=True)
+    test_only = models.BooleanField(
+        default=False, help_text="Available only for testing Stripe Checkout."
+    )
 
     def __str__(self):
         return self.name
@@ -32,6 +35,7 @@ class Client(models.Model):
         default=4, validators=[MinValueValidator(1), MaxValueValidator(12)]
     )
     active = models.BooleanField(default=True)
+    requires_purchase = models.BooleanField(default=False, editable=False)
     demo_until = models.DateTimeField(null=True, blank=True, editable=False)
     namespace = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
 
@@ -83,7 +87,11 @@ class Client(models.Model):
 
     @property
     def available(self):
-        return self.active and (not self.demo_until or self.demo_until > timezone.now())
+        return (
+            self.active
+            and not self.requires_purchase
+            and (not self.demo_until or self.demo_until > timezone.now())
+        )
 
     def __str__(self):
         return self.name

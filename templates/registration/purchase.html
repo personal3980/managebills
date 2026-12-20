@@ -1,0 +1,57 @@
+{% extends "registration/enroll.html" %}
+{% block title %}Choose a plan · ManageBills{% endblock %}
+{% block step %}
+<section class="enroll-panel purchase-panel">
+  <h1>Choose a plan</h1>
+  <p>One-time payment for <strong>{{ client.name }}</strong> · {{ client.currency }} ledger</p>
+  {% if error %}
+    <p class="signup-notice error" role="alert">{{ error }}</p>
+  {% elif not configured %}
+    <p class="signup-notice" role="status">Your account is saved. Checkout is currently unavailable. Sign in later to complete your purchase.</p>
+  {% elif latest.status == 'failed' or latest.status == 'expired' %}
+    <p class="signup-notice" role="status">Your last checkout {{ latest.status }}. You can try again below.</p>
+  {% elif state == 'cancel' %}
+    <p class="signup-notice" role="status">Checkout cancelled. Your account is saved. Choose a plan to continue.</p>
+  {% elif latest.status == 'pending' %}
+    <p class="signup-notice" role="status" id="pending-payment">Awaiting payment confirmation for {{ latest.plan.name }}. If you already paid, check the status before trying again.</p>
+  {% endif %}
+  {% if latest.stripe_id and configured and latest.status != 'expired' %}
+    <form method="post" action="{% url 'purchase' %}" class="check-payment">{% csrf_token %}
+      <button class="secondary" name="action" value="check"><i data-lucide="refresh-cw"></i> Check payment status</button>
+    </form>
+  {% endif %}
+  {% for plan in plans %}
+    <form method="post" class="buy-plan" action="{% url 'purchase' %}">
+      {% csrf_token %}
+      <input type="hidden" name="plan" value="{{ plan.pk }}">
+      <input type="hidden" name="quote" value="{{ plan.currency }} {{ plan.price|floatformat:'2u' }}">
+      <div><strong>{{ plan.name }}</strong><small>{{ plan.currency }} {{ plan.price|floatformat:"2g" }}</small></div>
+      <button class="primary" type="submit" aria-label="Purchase {{ plan.name }}" {% if not configured %}disabled{% endif %}>
+        {% if latest.plan_id == plan.pk and latest.status == 'pending' %}Resume{% else %}Purchase{% endif %} <i data-lucide="arrow-up-right"></i>
+      </button>
+    </form>
+  {% empty %}
+    <p class="signup-notice">No plans are currently available. Check back later.</p>
+  {% endfor %}
+  <small class="purchase-hint"><i data-lucide="lock-keyhole"></i> Stripe handles your payment. Your workspace opens once payment is confirmed.</small>
+</section>
+<script>
+$('.buy-plan').on('submit', function () {
+  $('.buy-plan button').prop('disabled', true);
+  $(this).find('button').text('Opening…');
+});
+$(window).on('pageshow', function (event) {
+  if (event.originalEvent.persisted) location.reload();
+});
+{% if latest.status == 'pending' and configured %}
+let checks = 0;
+function checkPayment() {
+  $.getJSON('/billing/{{ latest.pk }}/').done(function (payment) {
+    if (payment.status !== 'pending') location.replace("{% url 'purchase' %}");
+    else if (++checks < 20) setTimeout(checkPayment, 3000);
+  });
+}
+setTimeout(checkPayment, 2000);
+{% endif %}
+</script>
+{% endblock %}

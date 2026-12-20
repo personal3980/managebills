@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block body %}
+<main class="enroll">
+  <div class="enroll-bar">
+    <a class="brand" href="{% url 'home' %}"><img src="/static/logo.svg" alt="">ManageBills</a>
+    {% if user.is_authenticated %}
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="secondary">Sign out <i data-lucide="log-out"></i></button></form>
+    {% else %}
+      <a class="secondary" href="{% url 'login' %}">Sign in <i data-lucide="arrow-right"></i></a>
+    {% endif %}
+  </div>
+  <div class="enroll-content">
+    <ol class="signup-steps" aria-label="Signup progress">
+      <li {% if form %}aria-current="step"{% endif %}><span>{% if form %}1{% else %}<i data-lucide="check"></i>{% endif %}</span>Account</li>
+      <li {% if not form %}aria-current="step"{% endif %}><span>2</span>Purchase</li>
+    </ol>
+    {% block step %}{% endblock %}
+  </div>
+</main>
+{% endblock %}

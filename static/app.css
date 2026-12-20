@@ -1602,3 +1602,229 @@ dialog h2 {
   padding: 28px 12px;
   text-align: center;
 }
+
+/* Sign in and self-service purchases */
+.login .entry {
+  position: relative;
+  padding-top: 96px;
+}
+a.secondary.signup-link {
+  position: absolute;
+  right: clamp(20px, 3vw, 46px);
+  top: 26px;
+  color: var(--violet);
+  border-color: #d8d4fb;
+}
+.enroll {
+  min-height: 100svh;
+  background: radial-gradient(ellipse at 50% 0, #eeecff, var(--bg) 70%);
+}
+.enroll-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 21px clamp(18px, 5vw, 76px);
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+.enroll-content {
+  max-width: 1020px;
+  padding: clamp(28px, 5vw, 72px) 24px;
+  margin: auto;
+}
+.signup-steps,
+.signup-steps li,
+.signup-steps span,
+.plan-icon {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.signup-steps {
+  list-style: none;
+  padding: 0;
+  margin: 0 auto 32px;
+  color: #626b80;
+  font-size: 14px;
+  font-weight: 600;
+}
+.signup-steps li {
+  gap: 9px;
+}
+.signup-steps li + li::before {
+  content: '';
+  height: 1px;
+  width: clamp(30px, 8vw, 95px);
+  margin: 0 10px 0 19px;
+  background: #ccc9e6;
+}
+.signup-steps span {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: #5442cb;
+  background: #e3dfff;
+}
+.signup-steps [aria-current] {
+  color: var(--ink);
+}
+.signup-steps [aria-current] span {
+  color: white;
+  background: var(--violet);
+}
+.enroll-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(290px, 1fr);
+  align-items: start;
+  gap: 22px;
+}
+.enroll-panel {
+  background: white;
+  padding: clamp(22px, 3vw, 36px);
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 32px #1c195009;
+  overflow-wrap: anywhere;
+}
+.enroll-panel p {
+  margin: 7px 0 20px;
+  color: #606980;
+}
+.enroll-panel h2 {
+  font-size: 20px;
+}
+.enroll-panel small {
+  display: block;
+  color: #626b80;
+}
+.signup-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px 14px;
+  margin: 25px 0 12px;
+}
+.signup-field {
+  min-width: 0;
+}
+.signup-field label {
+  font-size: 13px;
+  font-weight: 560;
+  display: block;
+  margin-bottom: 6px;
+}
+.signup-field input,
+.signup-field select {
+  width: 100%;
+  height: 44px;
+}
+.signup-field .error {
+  margin-top: 6px;
+  font-size: 12px;
+}
+#register .primary {
+  height: 46px;
+  margin-top: 24px;
+  font-size: 14px;
+}
+.plan-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: #eeecff;
+  color: var(--violet);
+  margin-bottom: 14px;
+}
+.preview-price,
+.buy-plan {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding: 16px 0;
+}
+.preview-price {
+  font-size: 13px;
+}
+.preview-price strong {
+  white-space: nowrap;
+}
+.plan-preview > small,
+.purchase-panel .purchase-hint {
+  display: flex;
+  gap: 8px;
+  margin-top: 19px;
+  align-items: flex-start;
+}
+.enroll-panel .signup-notice {
+  border-radius: 10px;
+  background: #f4f3ff;
+  color: #4c4293;
+  padding: 14px;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 14px 0;
+}
+.enroll-panel .signup-notice.error {
+  background: #fff0f0;
+  color: #99202d;
+}
+.purchase-panel {
+  max-width: 640px;
+  margin: auto;
+}
+.buy-plan strong {
+  font-size: 16px;
+}
+.buy-plan small {
+  font-size: 14px;
+  margin-top: 4px;
+}
+.check-payment {
+  margin-bottom: 16px;
+}
+@media (max-width: 800px) {
+  .enroll-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .enroll-content {
+    max-width: 610px;
+  }
+}
+@media (max-width: 540px) {
+  .signup-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 13px;
+  }
+  .enroll-content {
+    padding: 24px 14px;
+  }
+  .signup-steps {
+    font-size: 13px;
+    margin-bottom: 23px;
+  }
+  .enroll-panel h1 {
+    font-size: 24px;
+  }
+  .signup-field input,
+  .signup-field select {
+    font-size: 16px;
+  }
+  .buy-plan .primary {
+    padding: 0 11px;
+    gap: 4px;
+  }
+  .buy-plan strong {
+    font-size: 14px;
+  }
+  .enroll-bar {
+    padding: 15px;
+  }
+  .enroll-bar .brand {
+    font-size: 17px;
+    gap: 6px;
+  }
+  a.secondary.signup-link {
+    top: 18px;
+  }
+}

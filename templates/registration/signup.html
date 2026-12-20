@@ -1,0 +1,39 @@
+{% extends "registration/enroll.html" %}
+{% block title %}Sign up &amp; purchase · ManageBills{% endblock %}
+{% block step %}
+<div class="enroll-grid">
+  <section class="enroll-panel">
+    <h1>Create your account</h1>
+    <p>Set up a private workspace for your business.</p>
+    {% if plans and not configured %}
+      <p class="signup-notice">Checkout is currently unavailable. You can create your account now and sign in later to purchase a plan.</p>
+    {% endif %}
+    <form method="post" id="register" action="{% url 'signup' %}">
+      {% csrf_token %}
+      {% for error in form.non_field_errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+      <div class="signup-fields">
+        {% for field in form %}
+          <div class="signup-field">
+            {{ field.label_tag }}
+            {{ field }}
+            {% if field.errors %}<div id="{{ field.auto_id }}_error" class="error" role="alert">{% for error in field.errors %}<div>{{ error }}</div>{% endfor %}</div>{% endif %}
+          </div>
+        {% endfor %}
+      </div>
+      <small>Use at least 8 characters for your password. Avoid common words and personal details.</small>
+      <button class="full primary" type="submit">Create account &amp; continue <i data-lucide="arrow-right"></i></button>
+    </form>
+  </section>
+  <section class="enroll-panel plan-preview">
+    <span class="plan-icon"><i data-lucide="credit-card"></i></span>
+    <h2>Available plans</h2>
+    <p>Choose a plan after signup. Each purchase is a one-time payment.</p>
+    {% for plan in plans %}
+      <div class="preview-price"><span>{{ plan.name }}</span><strong>{{ plan.currency }} {{ plan.price|floatformat:"2g" }}</strong></div>
+    {% empty %}
+      <p class="signup-notice">No plans are available yet. You can sign up now and return later.</p>
+    {% endfor %}
+    <small><i data-lucide="lock-keyhole"></i> Your workspace opens after payment confirmation.</small>
+  </section>
+</div>
+{% endblock %}

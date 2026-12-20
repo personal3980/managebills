@@ -4,6 +4,7 @@ from datetime import date
 
 from django.conf import settings
 from django.contrib.auth import logout
+from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db.models import Max, Min
 from django.http import Http404, HttpResponse, JsonResponse
@@ -14,7 +15,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from .access import current_client, workspace
-from .models import Bill, ImportJob, JournalEntry, Operation, Plan
+from .models import Bill, Client, ImportJob, JournalEntry, Operation, Payment
+from .payments import offered_plans
 from .services import (
     actions,
     assistant,
@@ -49,6 +51,13 @@ def fiscal_years(client):
 def home(request):
     client = current_client(request)
     if not client:
+        if (
+            request.user.is_authenticated
+            and Client.objects.filter(
+                owner=request.user, active=True, requires_purchase=True, demo_until__isnull=True
+            ).exists()
+        ):
+            return redirect("purchase")
         if request.user.is_staff:
             return redirect("/admin/")
         if request.user.is_authenticated:
@@ -69,7 +78,7 @@ def home(request):
             "messages": messages,
             "current_year": year,
             "exports": reports.EXPORTS,
-            "plans": Plan.objects.filter(active=True),
+            "plans": offered_plans(),
             "payments": client.payment_set.select_related("plan")
             .prefetch_related("paymentevent_set")
             .order_by("-created"),
@@ -272,7 +281,14 @@ def job(request, client, pk):
 
 @never_cache
 @require_GET
-@workspace
-def checkout_status(request, client, pk):
-    purchase = get_object_or_404(client.payment_set, pk=pk)
+@login_required
+def checkout_status(request, pk):
+    # A new owner can check their own payment before the books are unlocked.
+    purchase = get_object_or_404(
+        Payment,
+        client__owner=request.user,
+        client__active=True,
+        client__demo_until__isnull=True,
+        pk=pk,
+    )
     return JsonResponse({"status": purchase.status})

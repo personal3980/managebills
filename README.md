@@ -62,6 +62,16 @@ python -m uvicorn config.asgi:app --host 127.0.0.1 --port 8000
 
 Use the ASGI command above. It runs FastAPI, Django, static files and the maintenance loops on one origin. Django's standalone development server omits the dashboard API and scheduled cleanup. Run a single ASGI worker with this embedded Chroma configuration. Stop and restart the server after editing `.env`.
 
+## Sign up and purchase
+
+Select **Sign up & purchase** at the top right of the [sign-in page](http://127.0.0.1:8000/login/). Enter a business name, ledger currency, username, email address and password. The account is saved before checkout. Sign in again with the same username to resume an unfinished purchase at [Choose a plan](http://127.0.0.1:8000/purchase/). If checkout is unavailable, the account stays pending.
+
+Select an active plan to pay once through Stripe. The plan currency is separate from the currency used for bills. Returning from checkout does not grant access on its own. A verified payment unlocks the workspace. If confirmation is delayed, use **Check payment status**. Retrying the same open checkout reuses the session. Choosing a different plan [expires the previous open Stripe session](https://docs.stripe.com/api/checkout/sessions/expire).
+
+After migrating, run `python manage.py seed_test_plans` to create Starter (INR 499), Professional (INR 999) and Business (INR 1,999). The command leaves existing plans unchanged. All three are marked **Test only**. They are visible before Stripe is configured and can be purchased with Stripe test credentials. Live checkout excludes these plans. Create regular plans in **Admin → Plans** for live sales. The sample plans have different prices and use the same application features.
+
+Admin can filter clients by **Requires purchase**. Existing clients and accounts created directly by admin keep their original access rules. Manual deactivation always blocks workspace access. Demo records stay separate from new accounts.
+
 ## Manage clients
 
 Go to [Django admin](http://127.0.0.1:8000/admin/) with the superuser account.
@@ -180,7 +190,7 @@ Register `/stripe/webhook/` for the following events.
 - `checkout.session.expired`
 - `payment_intent.payment_failed`
 
-For local testing, use `stripe listen --forward-to http://127.0.0.1:8000/stripe/webhook/` and set the listener's signing secret. The [Stripe fulfillment guide](https://docs.stripe.com/checkout/fulfillment) explains webhook delivery. Plan activation requires a paid checkout verified by a signed event or the authenticated reconciliation command, matching the stored session ID, amount and currency. A return URL cannot grant access. Event IDs are deduplicated and a late failure cannot downgrade a paid purchase. Check **Payments** and **Payment events** in Django admin. A purchase does not override manual deactivation.
+For local testing, use `stripe listen --forward-to http://127.0.0.1:8000/stripe/webhook/` and set the listener's signing secret. The [Stripe fulfillment guide](https://docs.stripe.com/checkout/fulfillment) explains webhook delivery. Plan activation requires a paid checkout verified by a signed event or server-side reconciliation, matching the stored session ID, amount and currency. A return URL cannot grant access. Event IDs are deduplicated and a late failure cannot downgrade a paid purchase. Check **Payments** and **Payment events** in Django admin. A purchase does not override manual deactivation.
 
 The latest purchased plan among paid checkouts wins, ordered by local purchase ID. A late event for an older order preserves the newer entitlement. **Plan & billing** shows purchase and event history, including failed attempts and expired sessions. Cancellation and return pages cannot grant entitlement. Run `python manage.py reconcile_payments` to recheck outstanding sessions with Stripe after an outage. These are one-time purchases, with no automatic renewals.
 
