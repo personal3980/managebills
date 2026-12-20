@@ -7,7 +7,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from .access import workspace
-from .models import Payment, PaymentEvent, Plan
+from .models import Client, Payment, PaymentEvent, Plan
 
 
 @require_POST
@@ -42,8 +42,10 @@ def checkout(request, client, plan_id):
                     },
                 }
             ],
-            success_url=settings.SITE_URL + "/?section=billing&checkout=return",
-            cancel_url=settings.SITE_URL + "/?section=billing&checkout=cancel",
+            success_url=settings.SITE_URL
+            + f"/?section=billing&checkout=return&purchase={payment.pk}",
+            cancel_url=settings.SITE_URL
+            + f"/?section=billing&checkout=cancel&purchase={payment.pk}",
         )
     except stripe.StripeError:
         payment.status = "failed"
@@ -72,6 +74,10 @@ def record_event(event):
     key = obj["metadata"]["payment"] if "payment" in obj["metadata"] else None
     if not key or not str(key).isdigit():
         return
+    client_id = Payment.objects.filter(pk=key).values_list("client_id", flat=True).first()
+    if not client_id:
+        return
+    client = Client.objects.select_for_update().get(pk=client_id)
     payment = Payment.objects.select_for_update().filter(pk=key).first()
     if not payment or PaymentEvent.objects.filter(event_id=event["id"]).exists():
         return
@@ -87,13 +93,16 @@ def record_event(event):
         ):
             raise ValueError("Amount mismatch")
     PaymentEvent.objects.create(payment=payment, event_id=event["id"], kind=kind)
-    if payment.status == "paid":
+    if payment.status == "paid" or (payment.status == "failed" and status == "expired"):
         return
     payment.status = status
     payment.save()
-    if status == "paid":
-        payment.client.plan = payment.plan
-        payment.client.save(update_fields=["plan"])
+    if (
+        status == "paid"
+        and not client.payment_set.filter(status="paid", pk__gt=payment.pk).exists()
+    ):
+        client.plan_id = payment.plan_id
+        client.save(update_fields=["plan"])
 
 
 @csrf_exempt
@@ -111,3 +120,23 @@ def webhook(request):
     except (ValueError, KeyError, stripe.SignatureVerificationError):
         return HttpResponse(status=400)
     return HttpResponse(status=200)
+
+
+def reconcile(payment):
+    """Use provider data only. A browser return URL cannot change access."""
+    obj = stripe.checkout.Session.retrieve(payment.stripe_id, api_key=settings.STRIPE_SECRET_KEY)
+    if obj["id"] != payment.stripe_id or obj["metadata"]["payment"] != str(payment.pk):
+        raise ValueError("Session mismatch")
+    if obj["payment_status"] == "paid":
+        event = "completed"
+    elif obj["status"] == "expired":
+        event = "expired"
+    else:
+        return
+    record_event(
+        {
+            "id": f"reconcile-{payment.pk}-{event}",
+            "type": f"checkout.session.{event}",
+            "data": {"object": obj},
+        }
+    )

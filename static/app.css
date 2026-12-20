@@ -1506,3 +1506,99 @@ dialog h2 {
     display: none;
   }
 }
+#review {
+  width: min(760px, 94vw);
+}
+#review progress {
+  width: 100%;
+}
+#review fieldset {
+  border: 1px solid #dae0eb;
+  border-radius: 12px;
+  padding: 16px;
+  margin: 14px 0;
+  min-width: 0;
+}
+#review legend {
+  font-weight: 650;
+  padding: 0 6px;
+}
+#review p,
+#activity p,
+#jobs article {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.55;
+}
+#review .note-preview {
+  white-space: pre-wrap;
+}
+.review-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  gap: 10px;
+}
+.review-fields label {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+}
+.review-fields input,
+.review-fields select {
+  border: 1px solid #d8deeb;
+  border-radius: 7px;
+  padding: 9px;
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+}
+#review-form > label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 18px 0;
+  line-height: 1.5;
+}
+#review-form > label input {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+#jobs {
+  display: block;
+}
+#jobs article {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid #e0e6ee;
+}
+#jobs article strong {
+  margin-right: auto;
+}
+#activity {
+  max-height: 200px;
+  overflow: auto;
+}
+#change [name='target'],
+#change [name='action'] {
+  max-width: 100%;
+}
+#change {
+  flex-wrap: wrap;
+}
+#billing > div {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+#chart-title {
+  font-size: 15px;
+  line-height: 1.4;
+}
+.empty {
+  padding: 28px 12px;
+  text-align: center;
+}

@@ -9,6 +9,8 @@ from reportlab.lib.pagesizes import A4, landscape
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 
+from .fonts import face_for, shape
+
 FONTS = Path(__file__).resolve().parent.parent / "fonts"
 for name, weight in [("Pen", "Regular"), ("PenBold", "Bold")]:
     pdfmetrics.registerFont(TTFont(name, str(FONTS / f"Kalam-{weight}.ttf")))
@@ -142,6 +144,7 @@ def draw_summary(page, client, kind, start, end, book, pages):
 
     def write(x, y, text, size=15, face="Pen", align="left", color=INK, limit=None):
         text = str(text)
+        face = face_for(text, face)
         natural = pdfmetrics.stringWidth(text, face, size)
         if limit and natural > limit:
             size *= limit / natural
@@ -149,7 +152,7 @@ def draw_summary(page, client, kind, start, end, book, pages):
         page.setFont(face, size)
         {"left": page.drawString, "center": page.drawCentredString, "right": page.drawRightString}[
             align
-        ](x, y, text)
+        ](x, y, text, shaping=shape(text))
 
     year = str(start.year) if start.year == end.year else f"{start.year}-{str(end.year)[-2:]}"
     write(margin, height - 34, "FY  " + year, 12, "PenBold", color=RED)

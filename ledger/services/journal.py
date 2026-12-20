@@ -6,6 +6,8 @@ from datetime import date, time
 from decimal import Decimal
 from io import StringIO
 
+from django.db.models import Q
+
 from ledger.models import Bill, JournalEntry, Settlement
 
 ACCOUNTS = dict(JournalEntry.ACCOUNTS)
@@ -40,6 +42,22 @@ class Entry:
         return ACCOUNTS.get(self.debit, ""), ACCOUNTS.get(self.credit, "")
 
 
+def with_reversal(entry, day, clock, start, end):
+    if not start or entry.day >= start:
+        yield entry
+    if day and day <= end and (not start or day >= start):
+        yield Entry(
+            day,
+            clock,
+            "Reversal",
+            entry.reference,
+            entry.particulars,
+            entry.credit,
+            entry.debit,
+            entry.amount,
+        )
+
+
 def postings(client, end, start=None):
     """Each bill, settlement and journal entry is independent, including many payments per bill."""
     bills = Bill.objects.filter(party__client=client, document__client=client, issued__lte=end)
@@ -51,15 +69,23 @@ def postings(client, end, start=None):
     )
     adjustments = JournalEntry.objects.filter(client=client, date__lte=end)
     if start:
-        bills = bills.filter(issued__gte=start)
-        payments = payments.filter(date__gte=start)
+        bills = bills.filter(Q(issued__gte=start) | Q(voided_on__range=(start, end)))
+        payments = payments.filter(Q(date__gte=start) | Q(reversed_on__range=(start, end)))
         adjustments = adjustments.filter(date__gte=start)
     bills = bills.select_related("party").only(
-        "issued", "issued_time", "kind", "number", "party__name", "category", "total"
+        "issued",
+        "issued_time",
+        "voided_on",
+        "voided_time",
+        "kind",
+        "number",
+        "party__name",
+        "category",
+        "total",
     )
     for b in bills.order_by("pk").iterator(chunk_size=500):
         sale = b.kind == "receivable"
-        yield Entry(
+        entry = Entry(
             b.issued,
             b.issued_time,
             "Invoice" if sale else "Bill",
@@ -69,13 +95,21 @@ def postings(client, end, start=None):
             b.category if sale else "payables",
             b.total,
         )
+        yield from with_reversal(entry, b.voided_on, b.voided_time, start, end)
     payments = payments.select_related("bill__party").only(
-        "date", "time", "amount", "bill__kind", "bill__number", "bill__party__name"
+        "date",
+        "time",
+        "reversed_on",
+        "reversed_time",
+        "amount",
+        "bill__kind",
+        "bill__number",
+        "bill__party__name",
     )
     for p in payments.order_by("pk").iterator(chunk_size=500):
         b = p.bill
         sale = b.kind == "receivable"
-        yield Entry(
+        entry = Entry(
             p.date,
             p.time,
             "Receipt" if sale else "Payment",
@@ -85,6 +119,7 @@ def postings(client, end, start=None):
             "receivables" if sale else "cash",
             p.amount,
         )
+        yield from with_reversal(entry, p.reversed_on, p.reversed_time, start, end)
     for j in adjustments.order_by("pk").iterator(chunk_size=500):
         yield Entry(j.date, j.time, "Journal", f"JE-{j.pk}", j.memo, j.debit, j.credit, j.amount)
 

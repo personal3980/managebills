@@ -12,7 +12,7 @@ from ledger.models import Bill, Dispute, Settlement
 
 MONEY = DecimalField(max_digits=20, decimal_places=2)
 ZERO = Decimal("0.00")
-SECTIONS = ("overview", "receivable", "payable", "due", "disputes", "recurring")
+SECTIONS = ("overview", "receivable", "payable", "due", "disputes", "recurring", "future")
 
 
 def event_amount(events):
@@ -22,19 +22,23 @@ def event_amount(events):
 
 
 def settlement_amount(day, since=None):
-    paid = Settlement.objects.filter(bill=OuterRef("pk"), date__lte=day)
+    paid = Settlement.objects.filter(bill=OuterRef("pk"), date__lte=day).filter(
+        Q(reversed_on__isnull=True) | Q(reversed_on__gt=day)
+    )
     if since:
         paid = paid.filter(date__gte=since)
     return event_amount(paid)
 
 
-def balance_rows(client, day=None):
+def balance_rows(client, day=None, *, future=False):
     day = day or timezone.localdate()
     disputed = Dispute.objects.filter(bill=OuterRef("pk"), opened__lte=day).filter(
         Q(resolved__isnull=True) | Q(resolved__gt=day)
     )
     return (
         Bill.objects.filter(party__client=client, document__client=client)
+        .filter(Q(issued__gt=day) if future else Q(issued__lte=day))
+        .filter(Q(voided_on__isnull=True) | Q(voided_on__gt=day))
         .select_related("party", "document")
         .annotate(
             paid=settlement_amount(day),
@@ -69,7 +73,18 @@ def next_due(bill, today):
     return nth(n + 1) if nth(n) < today else nth(n)
 
 
+def occurrences(bill, start, end=None):
+    day = next_due(bill, start)
+    while end is None or day <= end:
+        yield day, bill.balance if day == bill.due else bill.total
+        if not end or day >= end:
+            break
+        day = next_due(bill, day + timedelta(days=1))
+
+
 def bill_status(b, today):
+    if b.issued > today:
+        return "Future"
     return (
         "Disputed"
         if b.disputed
@@ -103,22 +118,40 @@ def serialize(b, today):
         disputed=str(b.disputed),
         recurring=b.recurring,
         next=str(next_due(b, today)),
+        projected=str(next(occurrences(b, today))[1]),
+        source_type=b.source_type,
+        reference=b.reference,
     )
 
 
-def chart(rows, today, months):
-    start = today.replace(day=1) - relativedelta(months=months - 1)
+def chart(rows, today, months, section):
+    forward = section in {"recurring", "future"}
+    start = today.replace(day=1) - relativedelta(months=0 if forward else months - 1)
+    end = start + relativedelta(months=months, days=-1) if forward else today
     points = {
-        str(start + relativedelta(months=i))[:7]: {"receivable": 0, "payable": 0}
+        str(start + relativedelta(months=i))[:7]: dict(receivable=ZERO, payable=ZERO)
         for i in range(months)
     }
-    for row in (
-        rows.filter(issued__range=(start, today))
-        .values("kind", month=TruncMonth("issued"))
-        .annotate(amount=Sum("total"))
-    ):
-        points[str(row["month"])[:7]][row["kind"]] = float(row["amount"])
-    return points
+    if section == "recurring":
+        label = "Scheduled payments by due month"
+        for b in rows.iterator():
+            for day, value in occurrences(b, today, end):
+                points[str(day)[:7]][b.kind] += value
+    else:
+        basis, field, label = {
+            "disputes": ("issued", "disputed", "Open disputed amounts by issue month"),
+            "due": ("due", "balance", "Unpaid balances by due month"),
+            "future": ("issued", "total", "Future bills by issue month"),
+        }.get(section, ("issued", "total", "Billed amounts by issue month"))
+        for row in (
+            rows.filter(**{basis + "__range": (start, end)})
+            .values("kind", month=TruncMonth(basis))
+            .annotate(amount=Sum(field))
+        ):
+            points[str(row["month"])[:7]][row["kind"]] = row["amount"]
+    return label, {
+        k: {kind: f"{v:.2f}" for kind, v in group.items()} for k, group in points.items()
+    }
 
 
 def dashboard(client, section, search, sort, desc, page, months, status):
@@ -133,8 +166,13 @@ def dashboard(client, section, search, sort, desc, page, months, status):
         (current.filter(disputed__gt=0), "disputed"),
     ]:
         metrics.append(subset.aggregate(value=Sum(field, default=ZERO), count=Count("id")))
-    rows = select_section(all_rows, section, today)
-    series = chart(rows, today, months)
+    for metric in metrics:
+        metric["value"] = f"{metric['value']:.2f}"
+    rows = (
+        balance_rows(client, future=True)
+        if section == "future"
+        else select_section(all_rows, section, today)
+    )
     if search:
         rows = rows.filter(
             Q(party__name__icontains=search)
@@ -147,6 +185,7 @@ def dashboard(client, section, search, sort, desc, page, months, status):
         rows = rows.filter(balance__gt=0)
     elif status == "paid":
         rows = rows.filter(balance=0)
+    label, series = chart(rows, today, months, section)
     column = {
         "party": "party__name",
         "number": "number",
@@ -160,13 +199,16 @@ def dashboard(client, section, search, sort, desc, page, months, status):
     count = rows.count()
     pages = max(1, (count + 7) // 8)
     page = min(page, pages)
-    if sort == "next" and section == "recurring":
+    if sort == "projected" and section == "recurring":
+        rows = sorted(rows, key=lambda b: next(occurrences(b, today))[1], reverse=desc)
+    elif sort == "next" and section == "recurring":
         rows = sorted(rows, key=lambda b: next_due(b, today), reverse=desc)
     else:
         rows = rows.order_by(("-" if desc else "") + column, "-pk")
     return dict(
         metrics=metrics,
         chart=series,
+        measure=label,
         total=count,
         page=page,
         pages=pages,

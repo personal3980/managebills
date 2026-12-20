@@ -2,6 +2,7 @@ import uuid
 from decimal import Decimal
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.utils import timezone
@@ -33,6 +34,52 @@ class Client(models.Model):
     active = models.BooleanField(default=True)
     demo_until = models.DateTimeField(null=True, blank=True, editable=False)
     namespace = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+
+    closed_through = models.DateField(
+        null=True,
+        blank=True,
+        help_text="Last day of the last closed financial year. Closing is permanent.",
+    )
+
+    @property
+    def currency_locked(self):
+        return self.pk and (
+            self.journalentry_set.exists() or Bill.objects.filter(document__client=self).exists()
+        )
+
+    def clean(self):
+        old = Client.objects.filter(pk=self.pk).first()
+        if old and old.currency != self.currency and self.currency_locked:
+            raise ValidationError({"currency": "Currency is locked after posting."})
+        if (
+            old
+            and old.closed_through
+            and (
+                self.fiscal_month != old.fiscal_month
+                or not self.closed_through
+                or self.closed_through < old.closed_through
+            )
+        ):
+            raise ValidationError("Cannot reopen a closed year or move its fiscal boundaries.")
+        if self.closed_through:
+            from datetime import timedelta
+
+            if self.closed_through >= timezone.localdate() or (
+                self.closed_through + timedelta(days=1)
+            ).timetuple()[1:3] != (self.fiscal_month, 1):
+                raise ValidationError({"closed_through": "Choose a completed financial year end."})
+
+    def save(self, *args, **kwargs):
+        fields = kwargs.get("update_fields")
+        if self.pk and (not fields or set(fields) & {"currency", "fiscal_month", "closed_through"}):
+            self.clean()
+        super().save(*args, **kwargs)
+
+    def check_period(self, day):
+        if self.closed_through and day <= self.closed_through:
+            raise ValidationError(
+                f"Books closed through {self.closed_through}. Choose an open period."
+            )
 
     @property
     def available(self):
@@ -68,6 +115,12 @@ class Bill(models.Model):
     KINDS = [("receivable", "Receivable"), ("payable", "Payable")]
     CATEGORIES = [(v, v.title()) for v in ("sales", "purchases", "expense", "income", "asset")]
     INTERVALS = [(v, v.title()) for v in ("none", "weekly", "monthly", "quarterly", "yearly")]
+    source_type = models.CharField(max_length=24, default="invoice")
+    reference = models.CharField(max_length=160, blank=True)
+    tax = models.DecimalField(max_digits=16, decimal_places=2, default=0)
+    discount = models.DecimalField(max_digits=16, decimal_places=2, default=0)
+    voided_on = models.DateField(null=True, blank=True)
+    voided_time = models.TimeField(null=True, blank=True)
     party = models.ForeignKey(Party, on_delete=models.CASCADE)
     document = models.ForeignKey(Document, on_delete=models.CASCADE)
     number = models.CharField(max_length=80)
@@ -94,7 +147,17 @@ class Bill(models.Model):
         return self.number
 
 
+class BillLine(models.Model):
+    bill = models.ForeignKey(Bill, on_delete=models.CASCADE, related_name="lines")
+    description = models.CharField(max_length=500)
+    quantity = models.DecimalField(max_digits=18, decimal_places=4)
+    rate = models.DecimalField(max_digits=18, decimal_places=4)
+    amount = models.DecimalField(**money)
+
+
 class Settlement(models.Model):
+    reversed_on = models.DateField(null=True, blank=True)
+    reversed_time = models.TimeField(null=True, blank=True)
     bill = models.ForeignKey(Bill, on_delete=models.CASCADE, related_name="settlements")
     date = models.DateField()
     time = models.TimeField(null=True, blank=True)
@@ -140,6 +203,18 @@ class Passage(models.Model):
 class JournalEntry(models.Model):
     """Balanced adjustments for facts that invoices alone cannot establish."""
 
+    def clean(self):
+        if self.client_id and self.date:
+            self.client.check_period(self.date)
+            if self.client.demo_until:
+                raise ValidationError("Choose a permanent workspace.")
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValidationError("Posted journals are immutable. Add an offsetting journal.")
+        self.clean()
+        super().save(*args, **kwargs)
+
     ACCOUNTS = [
         (v, v.title())
         for v in (
@@ -176,3 +251,30 @@ class RetiredIndex(models.Model):
     """Keep only a random namespace until Chroma confirms a deletion."""
 
     namespace = models.UUIDField(primary_key=True)
+
+
+class Operation(models.Model):
+    bill = models.ForeignKey(Bill, related_name="operations", on_delete=models.CASCADE)
+    request_id = models.UUIDField()
+    fingerprint = models.CharField(max_length=64)
+    action = models.CharField(max_length=20)
+    actor = models.CharField(max_length=160)
+    detail = models.CharField(max_length=500)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["bill", "request_id"], name="unique_bill_operation")
+        ]
+
+
+class ImportJob(models.Model):
+    client = models.ForeignKey(Client, on_delete=models.CASCADE)
+    name = models.CharField(max_length=255)
+    digest = models.CharField(max_length=64)
+    status = models.CharField(max_length=20, default="processing")
+    progress = models.PositiveSmallIntegerField(default=0)
+    payload = models.JSONField(default=dict)
+    error = models.TextField(blank=True)
+    created = models.DateTimeField(auto_now_add=True)
+    updated = models.DateTimeField(auto_now=True)

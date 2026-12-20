@@ -4,9 +4,11 @@ import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager, suppress
+from pathlib import Path
 from types import SimpleNamespace
 
 from a2wsgi import WSGIMiddleware
+from django.core.management import call_command
 from django.core.wsgi import get_wsgi_application
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.staticfiles import StaticFiles
@@ -23,6 +25,7 @@ from django.db import connections
 from ledger.access import current_client
 from ledger.services.books import SECTIONS, dashboard
 from ledger.services.demo import purge_expired
+from ledger.services.jobs import expire
 from ledger.services.vectors import retry_pending
 
 
@@ -41,12 +44,26 @@ async def schedule(job, seconds):
         await asyncio.sleep(seconds)
 
 
+def daily_backup():
+    from django.utils import timezone
+
+    folder = Path(settings.BACKUP_DIRECTORY)
+    name = settings.DATABASES["default"]["NAME"]
+    if not folder.is_absolute():
+        raise ValueError("BACKUP_DIRECTORY must be absolute")
+    if not any(folder.glob(f"{name}-{timezone.now():%Y%m%d}T*.sql")):
+        call_command("backup_books", directory=folder)
+
+
 @asynccontextmanager
 async def lifespan(app):
     tasks = [
         asyncio.create_task(schedule(purge_expired, 10)),
         asyncio.create_task(schedule(retry_pending, 60)),
+        asyncio.create_task(schedule(expire, 300)),
     ]
+    if settings.BACKUP_DIRECTORY:
+        tasks.append(asyncio.create_task(schedule(daily_backup, 3600)))
     try:
         yield
     finally:
@@ -61,7 +78,7 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 
 @app.middleware("http")
 async def limit_uploads(request, call_next):
-    if request.url.path == "/upload/":
+    if request.method == "POST" and request.url.path == "/upload/":
         length = request.headers.get("content-length", "")
         # Allow multipart framing. Django checks the exact file length.
         if not length.isdigit() or int(length) > settings.MAX_FILE + 65536:
@@ -88,6 +105,11 @@ def ledger(
     try:
         if section not in SECTIONS:
             raise HTTPException(404)
+        valid = {"party", "number", "kind", "issued", "due", "total", "balance", "disputed"}
+        if section == "recurring":
+            valid.update(["next", "projected"])
+        if sort not in valid or status not in {"", "open", "paid", "overdue"}:
+            raise HTTPException(422, "Unsupported sort or status for this section")
         key = request.cookies.get(settings.SESSION_COOKIE_NAME)
         session = SimpleNamespace(session=SessionStore(session_key=key))
         session.user = get_user(session)

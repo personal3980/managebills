@@ -17,3 +17,4 @@ stripe>=12,<20
 httpx>=0.28,<1
 pydantic>=2.10,<3
 python-dateutil>=2.9,<5
+uharfbuzz>=0.50,<1

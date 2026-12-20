@@ -13,8 +13,10 @@ class Command(BaseCommand):
 
     def handle(self, **options):
         clients = Client.objects.filter(active=True)
-        if options["client"]:
+        if options["client"] is not None:
             clients = clients.filter(pk=options["client"])
+            if not any(client.available for client in clients):
+                raise CommandError("No active client matches that ID.")
         failures = []
         for client in clients:
             if not client.available:

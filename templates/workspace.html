@@ -14,6 +14,8 @@
       <a href="?section=disputes"><i data-lucide="circle-alert"></i>Disputes</a>
       <a href="?section=recurring"><i data-lucide="repeat-2"></i>Recurring</a>
       <small>Tools</small>
+      <a href="?section=future"><i data-lucide="calendar-days"></i>Future bills</a>
+      <a href="?section=imports"><i data-lucide="files"></i>Imports</a>
       <a href="?section=chat"><i data-lucide="sparkles"></i>AI assistant</a>
       <a href="?section=reports"><i data-lucide="chart-no-axes-combined"></i>Reports</a>
       <a href="?section=billing"><i data-lucide="credit-card"></i>Plan & billing</a>
@@ -74,6 +76,7 @@
             <select id="filter" aria-label="Filter by status"><option value="">All statuses</option><option value="open">Open</option><option value="paid">Paid</option><option value="overdue">Overdue</option></select>
           </div>
           <div class="scroll"><table><thead><tr></tr></thead><tbody></tbody></table></div>
+          <div class="empty" hidden>No matching bills. Try another search or upload a file.</div>
           <div class="paging"><span id="summary"></span><button id="prev" class="secondary" aria-label="Previous page"><i data-lucide="chevron-left"></i></button><span id="page"></span><button id="next" class="secondary" aria-label="Next page"><i data-lucide="chevron-right"></i></button></div>
         </section>
       </section>
@@ -86,6 +89,10 @@
         </div>
         <form class="ask"><input maxlength="600" aria-label="Ask your bills" placeholder="Ask about your bills…" required><button aria-label="Send"><i data-lucide="arrow-up"></i></button></form>
         <small>Answers use only this workspace. {% if not ai_enabled %}Local search mode · OpenAI is not configured.{% endif %}</small>
+      </section>
+      <section id="imports" class="panel tools" hidden>
+        <h2>Import history</h2><p>Reviews expire after 24 hours or when your demo ends. You can leave this screen while a file is being read.</p>
+        <div id="jobs"></div>
       </section>
       <section id="reports" class="panel tools" hidden>
         <label>Financial year <select id="year">{% for year in years %}<option value="{{ year }}"{% if year == current_year %} selected{% endif %}>{{ year }}</option>{% endfor %}</select></label>
@@ -103,15 +110,17 @@
         <h2>Current plan · {% if expires %}Demo{% else %}{{ client.plan|default:"Unassigned" }}{% endif %}</h2>
         {% if expires %}<p>Payments are disabled in the demo. Your data expires after 30 minutes.</p>{% endif %}
         {% for plan in plans %}<div><b>{{ plan.name }}</b> {{ plan.currency }} {{ plan.price }} <button class="primary" data-plan="{{ plan.pk }}" {% if expires %}disabled{% endif %}>Choose plan</button></div>{% empty %}<p>No plans available.</p>{% endfor %}
-        <h2>Recent payments</h2>
-        {% for payment in payments %}<div>{{ payment.created|date:"M j, Y" }} · {{ payment.plan.name }} · {{ payment.currency }} {{ payment.amount }} <b>{{ payment.status|title }}</b></div>{% empty %}<p>No payments yet.</p>{% endfor %}
+        <p role="status" id="checkout-state"></p>
+        <h2>Plan purchase history</h2>
+        {% for payment in payments %}<div>{{ payment.created|date:"M j, Y" }} · {{ payment.plan.name }} · {{ payment.currency }} {{ payment.amount }} <b>{{ payment.status|title }}</b>
+          {% for event in payment.paymentevent_set.all %}<small>{{ event.created|date:"d M H:i" }} · {{ event.kind }}</small>{% endfor %}</div>{% empty %}<p>No payments yet.</p>{% endfor %}
       </section>
     </main>
   </div>
 </div>
 <dialog id="upload">
   <div class="row"><h2>Upload bills</h2><button class="icon close" aria-label="Close"><i data-lucide="x"></i></button></div>
-  <p>Choose one file up to 5 MB. Bills are saved automatically in {{ client.name }}.</p>
+  <p>Choose one file up to 5 MB. Review the extracted details before posting to {{ client.name }}.</p>
   <form id="file-form">
     <label class="drop"><i data-lucide="cloud-upload"></i><b id="file-name">Choose a file or drop it here</b><small>PDF, JPG, PNG, WebP, CSV, XLSX, TXT, DOCX</small>
       <input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.csv,.xlsx,.txt,.docx" required>
@@ -135,6 +144,18 @@
   {% if not expires %}<p class="sample-note">Importing a sample adds it to your live books. Use the demo for practice.</p>{% endif %}
   <small>{% if ai_enabled %}Extraction and search use OpenAI.{% else %}Local mode supports these templates and text notes. Enable OpenAI for scans and free-form bills.{% endif %} {% if expires %}Demo data expires in 30 minutes. Use fictional data only.{% endif %}</small>
 </dialog>
+<dialog id="review">
+  <div class="row"><h2>Review import</h2><button class="icon close" aria-label="Close review"><i data-lucide="x"></i></button></div>
+  <p id="review-summary" role="status"></p>
+  <progress max="100" value="0"></progress>
+  <form id="review-form" hidden>
+    <div id="review-rows"></div>
+    <div id="review-pages" class="row"><button type="button" class="secondary">Previous</button><span></span><button type="button" class="secondary">Next</button></div>
+    <label><input type="checkbox" required id="confirmed"> I checked the extracted details against the source.</label>
+    <div class="row"><button type="button" class="secondary" id="discard">Discard</button><button class="primary">Confirm import</button></div>
+  </form>
+  <p class="error" role="alert"></p>
+</dialog>
 <dialog id="details">
   <div class="row"><h2>Bill details</h2><button class="icon close" aria-label="Close"><i data-lucide="x"></i></button></div>
   <section class="bill-paper" aria-label="Bill preview">
@@ -152,8 +173,12 @@
     <div class="paper-line remaining"><b>Balance due</b><strong class="charge-balance"></strong></div>
     <p class="dispute-note"></p>
   </section>
+  <div id="activity"></div>
   <form id="change">
-    <select name="action" aria-label="Action"><option value="pay">Record payment</option><option value="dispute">Open dispute</option><option value="resolve">Resolve all disputes</option></select>
+    <input type="hidden" name="request_id">
+    <input type="hidden" name="confirm">
+    <select name="action" required aria-label="Action"><option value="">Choose an action</option><option value="pay">Record payment</option><option value="dispute">Open dispute</option><option value="resolve">Resolve dispute</option><option value="reverse">Reverse payment</option><option value="void">Void bill</option></select>
+    <select name="target" aria-label="Select entry" hidden></select>
     <input type="number" name="amount" min=".01" step=".01" placeholder="Amount" aria-label="Amount">
     <input name="reason" maxlength="240" placeholder="Reason" aria-label="Reason">
     <button class="primary">Save</button>
@@ -163,5 +188,7 @@
 </dialog>
 <div id="toast" role="status" hidden></div>
 <script src="/static/vendor/chart.umd.js"></script>
+{{ messages|json_script:"thread" }}
 <script src="/static/app.js"></script>
+<script src="/static/imports.js"></script>
 {% endblock %}

@@ -12,6 +12,8 @@ SITE_URL = getenv("SITE_URL", "http://127.0.0.1:8000").rstrip("/")
 SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = SITE_URL.startswith("https://")
 SECURE_SSL_REDIRECT = SITE_URL.startswith("https://")
 SECURE_HSTS_SECONDS = int(getenv("SECURE_HSTS_SECONDS", "0"))
+SECURE_HSTS_INCLUDE_SUBDOMAINS = getenv("SECURE_HSTS_INCLUDE_SUBDOMAINS") == "1"
+SECURE_HSTS_PRELOAD = getenv("SECURE_HSTS_PRELOAD") == "1"
 LOGIN_URL = "/login/"
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/login/"
@@ -116,3 +118,6 @@ STATIC_ROOT = BASE_DIR / "var/static"
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Enable on one ASGI instance only, with an absolute private backup directory.
+BACKUP_DIRECTORY = getenv("BACKUP_DIRECTORY", "")

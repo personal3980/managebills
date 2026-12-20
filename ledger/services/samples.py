@@ -13,6 +13,8 @@ from reportlab.lib.colors import HexColor
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen.canvas import Canvas
 
+from .fonts import face_for, shape
+
 FILES = [
     ("pdf", "invoice.pdf", "Sales invoice", "Bright Works · 3 items"),
     ("voucher", "payment-voucher.pdf", "Payment voucher", "Marigold Press · Paid in full"),
@@ -258,12 +260,13 @@ class Stationery:
 
     def text(self, x, y, text, size=10, color=NAVY, bold=False, right=False, width=None):
         font = "Helvetica-Bold" if bold else "Helvetica"
+        font = face_for(text, font)
         if width:
             size = min(size, size * width / max(1, self.page.stringWidth(text, font, size)))
         self.page.setFont(font, size)
         self.page.setFillColor(HexColor(color))
         draw = self.page.drawRightString if right else self.page.drawString
-        draw(x, y, text)
+        draw(x, y, text, shaping=shape(text))
 
     def rect(self, x, y, w, h, color):
         self.page.setFillColor(HexColor(color))

@@ -9,6 +9,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfgen.canvas import Canvas
 
 from .accounts import account, draw_summary, money
+from .fonts import face_for, shape
 from .invoices import BOLD, INK, LINE, MUTED, REGULAR, TEAL, wrap
 
 WIDTH, HEIGHT = landscape(A4)
@@ -59,6 +60,7 @@ def render(client, kind, start, end, reports, entries):
         raise ValueError("Journal entries do not balance")
 
     def text(x, y, value, size=9.5, font=REGULAR, color=INK, right=False, limit=None):
+        font = face_for(value, font)
         if limit:
             natural = pdfmetrics.stringWidth(value, font, size)
             if natural > limit:
@@ -66,7 +68,7 @@ def render(client, kind, start, end, reports, entries):
         page.setFont(font, size)
         page.setFillColor(HexColor(color))
         draw = page.drawRightString if right else page.drawString
-        draw(x, HEIGHT - y, value)
+        draw(x, HEIGHT - y, value, shaping=shape(value))
 
     def rect(x, top, w, h, color):
         page.setFillColor(HexColor(color))

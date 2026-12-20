@@ -13,7 +13,7 @@ python -m uvicorn config.asgi:app --host 127.0.0.1 --port 8000
 
 Open [ManageBills](http://127.0.0.1:8000/). Select **Explore live demo** for an isolated 30-minute workspace with 60 sample bills. No account is required. Use two independent browser profiles to try separate demos. Tabs in one profile share a session.
 
-1. Open **Upload bills**. Use **Select** to load a sample directly or click its name to download it. Choose **Import file** to post one document at a time.
+1. Open **Upload bills**. Use **Select** to load a sample directly or click its name to download it. Choose **Import file** to read a document, check the preview and select **Confirm import** to post it.
 2. Search for **Bright Works** after importing the PDF. Open its row to download a bill, record a partial payment or open a dispute.
 3. Ask **What is pending for Bright Works?** Then try **How much is overdue?**, **Show disputed amounts by party**, **What was outstanding as of 2025-03-31?** or **Show payments by month** using dates in your data.
 4. Open **Reports**, select a financial year and choose **PDF** or **CSV** for a statement or the debit and credit register.
@@ -98,9 +98,15 @@ INV-001,Oak Studio,receivable,2025-04-01,2025-04-30,1250.00,INR,sales,200.00,202
 | recurring | `none`, `weekly`, `monthly`, `quarterly` or `yearly`. Mark one bill per ongoing schedule. |
 | description | Optional text. |
 
+### Review and corrections
+
+The browser reads files in the background. **Imports** shows progress, pending reviews, posted documents, cancelled uploads and downloadable errors. Review every page against the source, especially the record count, issuer, buyer, dates, currency, payments and any warnings. You can correct the party, bill number, dates, direction, account and totals before confirmation. Changing direction requires a compatible account. Unreconciled item amounts require a corrected source. Discard a review to leave the ledger unchanged.
+
+A sales invoice addressed to your business belongs in payables. The importer checks the named issuer and buyer against the workspace, then highlights uncertain or corrected roles. Confidence labels describe the evidence available to the app. They are not statistical probabilities. A sample PDF mixed with additional pages and a labeled text file with repeated bill fields are rejected as a batch. Split these files before uploading. Unknown columns in the standard register are rejected. The payment column accepts either `paid` or `payment`. Recalculate and save Excel formulas so their values can be read.
+
 A duplicate document or conflicting bill rolls back the entire batch. The original upload is processed in memory. MySQL stores document metadata, normalized bills, payments, disputes and text passages for supporting notes. A text voucher can contain one labeled field per line. Review the imported values against the originals you keep.
 
-The importer reads spreadsheets in batches of 30 rows, PDFs in up to six-page sections and long text in sections of 16,000 characters. One or two sections run sequentially. For larger jobs a supervisor assigns independent sections to up to four workers, preserves their order, validates all sections and commits once. Work is synchronous. Split files at invoice boundaries when a single invoice could span sections. The spreadsheet path expects one bill per row.
+The importer reads spreadsheets in batches of 30 rows, PDFs in up to six-page sections and long text in sections of 16,000 characters. One or two sections run sequentially. For larger jobs a supervisor assigns independent sections to up to four workers, preserves their order, validates all sections and commits once. The server handles two background imports at a time and accepts up to eight running and queued jobs. Only extracted fields and supporting notes are retained for review. Reviews expire after 24 hours or when the demo expires. An interrupted read is marked failed after an hour without progress. Resubmit its source file. Large batches continue indexing in the background. Split files at invoice boundaries when a single invoice could span sections. The spreadsheet path expects one bill per row.
 
 ## OpenAI and retrieval
 
@@ -123,11 +129,25 @@ python manage.py reindex --full --client 1
 python manage.py purge_demos
 ```
 
+Use `FY 2025-26` for the fiscal year beginning in 2025, or `2025` for the calendar year. “Paid on” measures settlements that day. “Paid as of” includes earlier payments. Payment statistics use individual transactions. “Disputes in May” measures cases opened that month, “resolved in May” uses the resolution date, and “as of” shows open cases at the cutoff. Ask about gross profit, P/L or the balance sheet for a period to run the same accounting calculations as Reports. The last 12 exchanges remain in the workspace session for follow-up questions.
+
+The **Future bills** panel holds unissued bills separately. Search and status filters apply to the current table and chart. The cards always show workspace totals. Dispute charts use open disputed amounts by bill issue month. The recurring forecast shows the open balance on the initial installment and scheduled amounts on subsequent dates. A payment forecast defaults to payables. Request collections for receivables.
+
 ## Bill previews and PDF downloads
 
-Open any bill row to preview a sales invoice or a supplier bill, then choose **Download PDF**. Each PDF uses the recorded description and total as a single charge. The ledger does not store separate product prices, tax rates or bank details. Payments reduce the balance due. An open dispute stays in that balance and the PDF identifies the disputed and undisputed portions.
+Open an issued bill and choose **Download PDF** for a reconstructed ledger copy. New itemized imports keep quantities, prices, line amounts, total discount, total tax, document type and a source reference. The total must equal the sum of the line amounts plus tax less discount. Older records and summary-only files print the stored description and total. Item details cannot be reconstructed from an earlier total alone. The original file remains with the uploader.
+
+PDFs use the bundled fonts and, where needed, a Unicode TrueType fallback. For Japanese text on macOS the app looks for Arial Unicode. Set `PDF_FALLBACK_FONT` to a compatible TTF with the required glyphs on other hosts. Verify a sample export for your script and font. The fallback for large amounts and currencies unsupported by the currency converter uses English cardinal numbers and the currency unit or code.
+
+Use bill details to see payments, dispute amounts, opening dates, reasons and corrections. Resolve a case by its number or explicitly confirm resolution of all cases. Payments reduce the balance due. An open dispute stays in that balance and the PDF identifies the disputed and undisputed portions.
 
 PDF links in chat use the date of the answer for payment status, settlements and disputes. Demo exports are marked **Demo copy**. Both workspaces use the same A4 templates.
+
+### Audit and period controls
+
+Use **Reverse payment** with a reason to offset a mistaken settlement. Resolve disputes and reverse active payments before using **Void bill**. Both actions post equal and opposite entries on the correction date. Historical balances before that date remain available. Use a new reference for a replacement bill, since the original reference stays reserved. Review corrections under **Imports** or **Operations** in admin. Posted manual journals are immutable. Record a correcting journal with the debit and credit swapped and the original journal number in its memo.
+
+A posted bill or journal locks the workspace currency. In admin, set **Closed through** to the final day of a completed financial year to prevent backdated postings. Closing a year is permanent and freezes its fiscal boundaries. Later corrections use open dates.
 
 ## Financial statements and register
 
@@ -144,7 +164,7 @@ In **Reports**, select a financial year by its start date. The first page of eac
 
 **CSV** downloads the same entry rows in UTF-8 with separate debit and credit columns. The file omits subtotal and total rows so it can be summed directly. The existing PDF endpoint is `/reports/<year>/<kind>/`. Add `csv/` for CSV. Valid kinds are `trading`, `profit`, `balance` and `journal`.
 
-Imports accept local ISO timestamps in `issued` and `paid_on` or separate time fields. For explicit midnight in Excel use a time column, since a date cell can also read as midnight. Payments entered in the app use the server's configured local time. Admin journal entries accept an optional time. Missing times appear as a dash in PDFs and a blank CSV cell. Run `python manage.py migrate` on existing installations to add these fields.
+Explicit timezone offsets are converted to the configured local timezone. Conflicting timestamp fields and payments earlier than issuance are rejected. Imports accept local ISO timestamps in `issued` and `paid_on` or separate time fields. For explicit midnight in Excel use a time column, since a date cell can also read as midnight. Payments entered in the app use the server's configured local time. Admin journal entries accept an optional time. Missing times appear as a dash in PDFs and a blank CSV cell. Run `python manage.py migrate` on existing installations to add these fields.
 
 These are management reports based on the records entered. They cannot infer opening capital, inventory valuation, depreciation, taxes or transactions missing from the documents. Supply appropriate entries through **Journal entries** and reconcile the output before financial use. Journal adjustments affect statements only. Customer-level balances come from bills and their dated events.
 
@@ -160,7 +180,23 @@ Register `/stripe/webhook/` for the following events.
 - `checkout.session.expired`
 - `payment_intent.payment_failed`
 
-For local testing, use `stripe listen --forward-to http://127.0.0.1:8000/stripe/webhook/` and set the listener's signing secret. The [Stripe fulfillment guide](https://docs.stripe.com/checkout/fulfillment) explains webhook delivery. Only a signed, paid Checkout session matching the stored session ID, amount and currency assigns a plan. A return URL cannot grant access. Event IDs are deduplicated and a late failure cannot downgrade a paid purchase. Check **Payments** and **Payment events** in Django admin. A purchase does not override manual deactivation.
+For local testing, use `stripe listen --forward-to http://127.0.0.1:8000/stripe/webhook/` and set the listener's signing secret. The [Stripe fulfillment guide](https://docs.stripe.com/checkout/fulfillment) explains webhook delivery. Plan activation requires a paid checkout verified by a signed event or the authenticated reconciliation command, matching the stored session ID, amount and currency. A return URL cannot grant access. Event IDs are deduplicated and a late failure cannot downgrade a paid purchase. Check **Payments** and **Payment events** in Django admin. A purchase does not override manual deactivation.
+
+The latest purchased plan among paid checkouts wins, ordered by local purchase ID. A late event for an older order preserves the newer entitlement. **Plan & billing** shows purchase and event history, including failed attempts and expired sessions. Cancellation and return pages cannot grant entitlement. Run `python manage.py reconcile_payments` to recheck outstanding sessions with Stripe after an outage. These are one-time purchases, with no automatic renewals.
+
+## API compatibility
+
+The browser submits `POST /upload/` with `file` and `review=1`. Poll `GET /imports/<id>/` and post `confirm=yes` with optional JSON `changes` keyed by zero-based row number, or post `action=cancel`. Older integrations omitting `review` may post exact validated templates immediately. AI reads and uncertain role matches always require review through the HTTP interface. A 202 response indicates a pending job. Keep the same session and send a CSRF token on writes.
+
+For bill updates, supply a fresh UUID in `request_id` for each intended action. Reuse it for retries only. Legacy clients without an ID receive a stable identifier for identical fields on that bill. Use explicit IDs to make two intentional payments of the same amount. The ledger API returns money as decimal strings, including card and chart values.
+
+## Database recovery
+
+Run `python manage.py backup_books` for a verified SQL dump in `var/backups` or pass `--directory` with a private location. For daily backups set `BACKUP_DIRECTORY` to an absolute path on one ASGI instance. The scheduler checks hourly for a verified dump for the current UTC date. Automatic backups are off by default.
+
+The command requires the MySQL client and mysqldump on PATH and permission to create and drop temporary databases. It copies a consistent snapshot, excludes session data, demo workspaces and unfinished reviews, then restores the resulting SQL to another disposable schema and compares table counts. It publishes the dump only after the checks pass. Dumps contain confidential information including password hashes. Use private encrypted storage, monitor free space and manage retention separately.
+
+For recovery, stop writes, restore the selected file with `mysql new_empty_database < backup.sql`, point a separate installation at that database, run migrations and verify balances and users. Run `python manage.py reindex --full` with a fresh Chroma path before switching over. Restoring directly over a running database can lose newer entries.
 
 ## Tests and operations
 
@@ -170,7 +206,7 @@ python manage.py makemigrations --check --dry-run
 python manage.py test
 ```
 
-The Django suite requires permission to create and drop a separate `test_managebills` database. It uses temporary Chroma directories, synthetic SDK responses and locally signed Stripe fixtures. No paid API calls are needed. The optional browser test requires Google Chrome, a running local server with the key unset, and `python -m pip install playwright`. Run `python scripts/browser_test.py`.
+The Django suite requires permission to create and drop a separate `test_managebills` database. It uses temporary Chroma directories, synthetic SDK responses and locally signed Stripe fixtures. No paid API calls are needed. The optional browser test requires Google Chrome, a running local server with the key unset, and `python -m pip install playwright`. Run `python scripts/browser_test.py`. Set `SITE_URL` to override the local test origin.
 
 | Path | Purpose |
 | --- | --- |
@@ -178,8 +214,8 @@ The Django suite requires permission to create and drop a separate `test_manageb
 | `ledger/models.py`, `ledger/migrations/` | MySQL schema and constraints |
 | `ledger/views.py`, `ledger/access.py`, `ledger/admin.py` | Authenticated operations, session isolation and administration |
 | `ledger/payments.py` | Stripe Checkout and signed payment events |
-| `ledger/services/imports.py`, `ai.py`, `vectors.py` | Extraction, batch validation and indexing |
-| `ledger/services/assistant.py`, `books.py`, `reports.py` | Retrieval, ledger math and PDF generation |
+| `ledger/services/imports.py`, `jobs.py`, `ai.py`, `vectors.py` | Extraction, batch validation and indexing |
+| `ledger/services/assistant.py`, `questions.py`, `books.py`, `actions.py`, `reports.py` | Retrieval, ledger math and PDF generation |
 | `ledger/services/journal.py`, `register.py` | Double entries, CSV exports and paginated debit and credit tables |
 | `ledger/services/invoices.py`, `accounts.py`, `samples.py` | Bill PDFs, two-sided statements and sample documents |
 | `templates/`, `static/` | HTML, CSS, jQuery, Chart.js, Lucide and Inter |
@@ -188,4 +224,4 @@ The Django suite requires permission to create and drop a separate `test_manageb
 
 The handwritten account PDFs embed [Kalam](ledger/fonts/OFL.txt) by Indian Type Foundry. Bill PDFs embed [Inter](ledger/fonts/inter/OFL.txt) in regular and bold weights. Both fonts use the SIL Open Font License. The bundled frontend dependencies are served locally. Their licenses are in `static/vendor/`. Django supplies jQuery.
 
-For HTTPS deployments, set the public HTTPS origin in `SITE_URL`, update `ALLOWED_HOSTS` and set `SECURE_HSTS_SECONDS` after verifying HTTPS works. Review `python manage.py check --deploy`, use HTTPS, a private database user, request throttling for login and demo routes, spending controls, encrypted backups, monitoring and an appropriate data retention policy. This configuration targets a single local application process.
+For HTTPS deployments, set the public HTTPS origin in `SITE_URL`, update `ALLOWED_HOSTS` and set `SECURE_HSTS_SECONDS` after verifying HTTPS works. Keep `SECURE_HSTS_INCLUDE_SUBDOMAINS` and `SECURE_HSTS_PRELOAD` off unless the domain operator has confirmed the corresponding HTTPS policies. Review `python manage.py check --deploy`, use HTTPS, a private database user, request throttling for login and demo routes, spending controls, encrypted backups, monitoring and an appropriate data retention policy. This configuration targets a single local application process.

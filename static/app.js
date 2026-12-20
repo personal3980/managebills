@@ -1,10 +1,10 @@
 'use strict';
 const workspace = document.querySelector('#workspace').dataset;
 const params = new URLSearchParams(location.search);
-const currency = new Intl.NumberFormat('en-IN', {
+const currency = new Intl.NumberFormat(workspace.currency === 'INR' ? 'en-IN' : 'en-US', {
   style: 'currency',
   currency: workspace.currency,
-  minimumFractionDigits: 0,
+  minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
 const icon = (name) => $('<i>').attr('data-lucide', name);
@@ -29,6 +29,8 @@ const titles = {
   due: ['Due bills', 'Unpaid bills due today or earlier.'],
   disputes: ['Disputes', 'Review open disputes and resolve outstanding issues.'],
   recurring: ['Recurring payments', 'Upcoming dates projected from recurring payables.'],
+  future: ['Future bills', 'Documents dated after today. Excluded from current balances.'],
+  imports: ['Imports', 'Check progress, review bills and download errors.'],
   chat: ['AI assistant', 'Ask questions about your workspace.'],
   reports: ['Reports', 'Download statements and dated entries as PDF or CSV.'],
   billing: ['Plan & billing', 'Manage your plan and review payments.'],
@@ -53,7 +55,7 @@ function navigate(name) {
     .removeClass('active')
     .filter('[href="?section=' + section + '"]')
     .addClass('active');
-  const panel = ['reports', 'billing', 'chat'].includes(section) ? section : 'ledger';
+  const panel = ['reports', 'billing', 'chat', 'imports'].includes(section) ? section : 'ledger';
   $('.content>section').prop('hidden', true);
   $('#' + panel).prop('hidden', false);
   if (panel !== 'ledger') return;
@@ -92,6 +94,11 @@ function loadLedger() {
               ' bill' +
               (count === 1 ? '' : 's'),
           );
+      });
+      $('#chart-title').text(data.measure + ' · filtered');
+      $('#months option').each(function () {
+        this.textContent =
+          (['future', 'recurring'].includes(section) ? 'Next ' : 'Last ') + this.value + ' months';
       });
       renderChart(data.chart);
       renderTable(data.total);
@@ -148,7 +155,7 @@ function renderChart(series) {
       plugins: {
         legend: { display: false },
         tooltip: {
-          callbacks: { label: (point) => point.dataset.label + ' ' + currency.format(point.parsed.y) },
+          callbacks: { label: (point) => point.dataset.label + ' ' + currency.format(point.raw) },
         },
       },
       scales: {
@@ -172,7 +179,11 @@ function renderTable(total) {
     recurring ? ['', 'Frequency'] : ['kind', 'Type'],
     recurring ? ['next', 'Next date'] : ['due', 'Due date'],
     ['', 'Status'],
-    disputes ? ['disputed', 'Disputed'] : recurring ? ['total', 'Amount'] : ['balance', 'Balance'],
+    disputes
+      ? ['disputed', 'Disputed']
+      : recurring
+        ? ['projected', 'Scheduled']
+        : ['balance', 'Balance'],
     ['', ''],
   ];
   const head = $('thead tr').empty(),
@@ -228,7 +239,7 @@ function renderTable(total) {
     cell().append($('<span class="status">').addClass(b.status.toLowerCase()).text(b.status));
     cell()
       .addClass('amount')
-      .text(currency.format(disputes ? b.disputed : recurring ? b.total : b.balance));
+      .text(currency.format(disputes ? b.disputed : recurring ? b.projected : b.balance));
     cell().append(
       $('<button class="icon">')
         .attr('aria-label', 'View ' + b.number)
@@ -236,14 +247,7 @@ function renderTable(total) {
     );
     tr.on('click', () => details(b));
   });
-  if (!total)
-    body.append(
-      $('<tr>').append(
-        $('<td class="empty" colspan="7">').text(
-          'No matching bills. Try another search or upload a file.',
-        ),
-      ),
-    );
+  $('.empty').prop('hidden', Boolean(total));
   $('#summary').text(
     total ? (page - 1) * 8 + 1 + '–' + Math.min(page * 8, total) + ' of ' + total + ' bills' : '0 bills',
   );
@@ -298,41 +302,16 @@ $('#file').on('change', function () {
   $('#upload .error').empty();
   $('#file-name').text(this.files[0]?.name || 'Choose a file or drop it here');
 });
-$('#file-form').on('submit', function (e) {
-  e.preventDefault();
-  const file = $('#file')[0].files[0];
-  const error = $('#upload .error').empty();
-  if (!file.size || file.size > 5 * 1024 ** 2)
-    return error.text('Select a non-empty file of up to 5 MB.');
-  const data = new FormData();
-  data.append('file', file);
-  $('.pick').prop('disabled', true);
-  const button = $(this).find('button').prop('disabled', true).text('Reading and indexing…');
-  post('/upload/', data, { processData: false, contentType: false })
-    .done((result) => {
-      this.reset();
-      $('#file').trigger('change');
-      $('#upload')[0].close();
-      const imported = [];
-      if (result.bills) imported.push(result.bills + (result.bills === 1 ? ' bill' : ' bills'));
-      if (result.notes)
-        imported.push(result.notes + (result.notes === 1 ? ' text section' : ' text sections'));
-      notify(
-        'Imported ' + imported.join(' and ') + '.' + (result.indexed ? '' : ' Search indexing pending.'),
-      );
-      if (!$('#ledger').prop('hidden')) {
-        page = 1;
-        $('#search,#filter').val('');
-        loadLedger();
-      }
-    })
-    .fail((xhr) => error.text(xhr.responseJSON?.error || 'Could not import this file.'))
-    .always(() => {
-      $('.pick').prop('disabled', false);
-      button.prop('disabled', false).text('Import file');
+let detailRequest;
+function details(row) {
+  if (detailRequest) detailRequest.abort();
+  detailRequest = $.getJSON('/bills/' + row.id + '/')
+    .done((data) => displayDetails(data.bill, data))
+    .fail((xhr) => {
+      if (xhr.statusText !== 'abort') failure(xhr);
     });
-});
-function details(b) {
+}
+function displayDetails(b, data) {
   $('#details .error').empty();
   const paper = $('.bill-paper').toggleClass('purchase', b.kind === 'payable');
   const sale = b.kind === 'receivable';
@@ -341,7 +320,15 @@ function details(b) {
     maximumFractionDigits: 2,
   });
   paper.find('.business-role').text(sale ? 'Issued by' : 'Billed to');
-  paper.find('.paper-type').text(sale ? 'Invoice' : 'Purchase bill');
+  paper
+    .find('.paper-type')
+    .text(
+      b.source_type.includes('voucher')
+        ? b.source_type.replace('_', ' ')
+        : sale
+          ? 'Invoice'
+          : 'Purchase bill',
+    );
   paper.find('.paper-ref').text(b.number);
   paper.find('.party-role').text(sale ? 'Bill to' : 'Supplier');
   paper.find('.party-name').text(b.party);
@@ -362,25 +349,128 @@ function details(b) {
     .find('.dispute-note')
     .text(Number(b.disputed) ? currency.format(b.disputed) + ' of this balance is under dispute.' : '');
   $('#bill-link').attr('href', '/bills/' + b.id + '/pdf/');
-  $('#change')
-    .data('id', b.id)
-    .prop('hidden', Number(b.balance) <= 0);
-  $('#change option[value=resolve]').prop('disabled', !Number(b.disputed));
-  $('#change select')
-    .val(Number(b.disputed) ? 'resolve' : 'pay')
-    .trigger('change');
-  $('#change input[name=amount]').val((b.balance - b.disputed).toFixed(2));
-  $('#change input[name=reason]').val('');
+  $('#bill-link').prop('hidden', b.status === 'Future');
+  $('#change').data('id', b.id).prop('hidden', true);
+  $('#activity').empty();
   $('#details')[0].showModal();
+  const add = (text) => $('<p>').text(text).appendTo('#activity');
+  if (b.reference) add('Reference · ' + b.reference);
+  data.lines.forEach((line) =>
+    add(
+      line.description +
+        ' · ' +
+        line.quantity +
+        ' × ' +
+        line.rate +
+        ' = ' +
+        currency.format(line.amount),
+    ),
+  );
+  if (Number(data.tax) || Number(data.discount))
+    add('Tax ' + currency.format(data.tax) + ' · Discount ' + currency.format(data.discount));
+  const cases = data.disputes.filter((c) => !c.resolved),
+    payments = data.payments.filter((p) => !p.reversed_on);
+  data.disputes.forEach((c) =>
+    add(
+      'Dispute #' +
+        c.id +
+        ' · ' +
+        c.opened +
+        ' · ' +
+        currency.format(c.amount) +
+        ' · ' +
+        (c.reason || 'Reason unspecified') +
+        (c.resolved ? ' · Resolved ' + c.resolved : ' · Open'),
+    ),
+  );
+  data.payments.forEach((p) =>
+    add(
+      'Payment #' +
+        p.id +
+        ' · ' +
+        p.date +
+        ' · ' +
+        currency.format(p.amount) +
+        (p.reversed_on ? ' · Reversed ' + p.reversed_on : ''),
+    ),
+  );
+  data.operations.forEach((op) =>
+    add(
+      new Date(op.created).toLocaleString() + ' · ' + op.actor + ' · ' + op.action + ' · ' + op.detail,
+    ),
+  );
+  if (b.status === 'Future') return;
+  const cents = (v) => {
+    const [whole, fraction = ''] = v.split('.');
+    return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0'));
+  };
+  const remaining = cents(b.balance) - cents(b.disputed);
+  const form = $('#change').data({ cases, payments }).prop('hidden', false);
+  form.find('[name=request_id]').val(crypto.randomUUID());
+  form.find('[name=confirm],[name=reason]').val('');
+  form
+    .find('[name=amount]')
+    .val(String(remaining / 100n) + '.' + String(remaining % 100n).padStart(2, '0'));
+  form.find('option[value=pay],option[value=dispute]').prop('disabled', remaining <= 0n);
+  form.find('option[value=resolve]').prop('disabled', !cases.length);
+  form.find('option[value=reverse]').prop('disabled', !payments.length);
+  form.find('option[value=void]').prop('disabled', Boolean(cases.length + payments.length));
+  form
+    .find('[name=action]')
+    .val(remaining > 0n ? 'pay' : '')
+    .trigger('change');
 }
-$('#change select').on('change', function () {
-  $('#change input[name=reason]').prop('hidden', this.value !== 'dispute');
-  $('#change input[name=amount]')
-    .prop('disabled', this.value === 'resolve')
-    .prop('hidden', this.value === 'resolve');
+$('#change [name=action]').on('change', function () {
+  const action = this.value,
+    pick = ['resolve', 'reverse'].includes(action),
+    numeric = ['pay', 'dispute'].includes(action);
+  const form = $('#change'),
+    target = form
+      .find('[name=target]')
+      .empty()
+      .prop('disabled', !pick)
+      .prop('hidden', !pick)
+      .prop('required', pick);
+  form
+    .find('[name=reason]')
+    .prop('hidden', action === 'pay' || action === 'resolve' || !action)
+    .prop('required', ['reverse', 'void'].includes(action));
+  form
+    .find('[name=amount]')
+    .prop('disabled', !numeric)
+    .prop('hidden', !numeric)
+    .prop('required', numeric);
+  if (pick) {
+    target.append(new Option('Choose entry', ''));
+    const entries = form.data(action === 'resolve' ? 'cases' : 'payments');
+    entries.forEach((entry) =>
+      target.append(
+        new Option(
+          '#' + entry.id + ' · ' + (entry.opened || entry.date) + ' · ' + currency.format(entry.amount),
+          entry.id,
+        ),
+      ),
+    );
+    if (action === 'resolve' && entries.length > 1)
+      target.append(new Option('Resolve all open disputes', 'all'));
+  }
 });
 $('#change').on('submit', function (e) {
   e.preventDefault();
+  const action = this.elements.action.value;
+  if (!action) return $('#details .error').text('Choose an action.');
+  const all = action === 'resolve' && this.elements.target.value === 'all';
+  if (all || ['void', 'reverse'].includes(action)) {
+    if (
+      !confirm(
+        all
+          ? 'Resolve all open disputes?'
+          : 'Post this reversal today? The audit history will be retained.',
+      )
+    )
+      return;
+    this.elements.confirm.value = 'yes';
+  }
   const save = $('#change button').prop('disabled', true);
   post('/bills/' + $(this).data('id') + '/update/', $(this).serialize())
     .done(() => {
@@ -445,12 +535,15 @@ $('.ask').on('submit', function (e) {
   }
 });
 $(window).on('popstate', () => location.reload());
-$('#year option').each(function () {
-  const month = Number(workspace.fiscal),
-    year = Number(this.value);
-  const fmt = (y, m) => new Date(y, m, 1).toLocaleString('en', { month: 'short', year: 'numeric' });
-  this.textContent = fmt(year, month - 1) + ' – ' + fmt(year + 1, month - 2);
-});
+function yearLabels() {
+  $('#year option').each(function () {
+    const month = Number(workspace.fiscal),
+      year = Number(this.value);
+    const fmt = (y, m) => new Date(y, m, 1).toLocaleString('en', { month: 'short', year: 'numeric' });
+    this.textContent = fmt(year, month - 1) + ' – ' + fmt(year + 1, month - 2);
+  });
+}
+yearLabels();
 $('#year')
   .on('change', function () {
     $('[data-report]').each((_, a) => {
@@ -477,4 +570,35 @@ if (workspace.expires) {
   tick();
   setInterval(tick, 1000);
 }
+for (const entry of JSON.parse($('#thread').text())) {
+  $('.chat-welcome').hide();
+  message(entry.question, true);
+  const bubble = message(entry.answer);
+  entry.evidence.forEach((b) =>
+    $('<a>')
+      .text(b.number + ' · ' + b.party + ' · PDF ↗')
+      .attr('href', '/bills/' + b.id + '/pdf/?as_of=' + b.as_of)
+      .appendTo(bubble),
+  );
+  previous = entry.context;
+}
 navigate(params.get('section'));
+if (section === 'billing' && params.has('checkout')) {
+  const text = $('#checkout-state'),
+    id = params.get('purchase');
+  if (params.get('checkout') === 'cancel') text.text('Checkout cancelled. Your plan has not changed.');
+  else {
+    text.text('Awaiting payment confirmation.');
+    let polls = 0;
+    function status() {
+      $.getJSON('/billing/' + id + '/')
+        .done((data) => {
+          if (data.status === 'pending' && ++polls < 20) setTimeout(status, 3000);
+          else if (data.status === 'paid' && polls) location.reload();
+          else text.text(data.status === 'paid' ? 'Payment confirmed.' : 'Payment ' + data.status + '.');
+        })
+        .fail(failure);
+    }
+    if (/^\d+$/.test(id)) status();
+  }
+}

@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Bill, Client, Document, JournalEntry, Payment, PaymentEvent, Plan
+from .models import Bill, Client, Document, JournalEntry, Operation, Payment, PaymentEvent, Plan
 
 admin.site.site_header = "ManageBills administration"
 
@@ -16,7 +16,7 @@ class ClientAdmin(admin.ModelAdmin):
         return super().get_queryset(request).filter(demo_until__isnull=True)
 
     def get_readonly_fields(self, request, obj=None):
-        return ("currency",) if obj and obj.document_set.exists() else ()
+        return ("currency",) if obj and obj.currency_locked else ()
 
     @admin.action(description="Activate clients")
     def activate(self, request, queryset):
@@ -36,10 +36,33 @@ class PlanAdmin(admin.ModelAdmin):
 @admin.register(JournalEntry)
 class JournalAdmin(admin.ModelAdmin):
     list_display = ["client", "date", "time", "debit", "credit", "amount", "memo"]
-    list_filter = ["client", "date"]
+    list_filter = ["date"]
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).filter(client__demo_until__isnull=True)
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "client":
+            kwargs["queryset"] = Client.objects.filter(demo_until__isnull=True)
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 class ReadOnly(admin.ModelAdmin):
+    client_path = "client"
+
+    def get_queryset(self, request):
+        return (
+            super()
+            .get_queryset(request)
+            .filter(**{self.client_path + "__demo_until__isnull": True})
+        )
+
     def has_add_permission(self, request):
         return False
 
@@ -59,6 +82,7 @@ class PaymentAdmin(ReadOnly):
 
 @admin.register(PaymentEvent)
 class EventAdmin(ReadOnly):
+    client_path = "payment__client"
     list_display = ["event_id", "kind", "payment_id", "created"]
     list_filter = ["kind"]
 
@@ -71,5 +95,13 @@ class DocumentAdmin(ReadOnly):
 
 @admin.register(Bill)
 class BillAdmin(ReadOnly):
+    client_path = "party__client"
     list_display = ["number", "party", "kind", "total", "issued", "due", "indexed"]
     search_fields = ["number", "party__name", "party__client__name"]
+
+
+@admin.register(Operation)
+class OperationAdmin(ReadOnly):
+    client_path = "bill__party__client"
+    list_display = ["bill", "action", "actor", "detail", "created"]
+    search_fields = ["bill__number", "actor"]

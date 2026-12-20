@@ -32,7 +32,10 @@ def period(client, year):
 
 
 def statements(client, year):
-    start, end = period(client, year)
+    return for_period(client, *period(client, year))
+
+
+def for_period(client, start, end):
     activity, balances, opening = defaultdict(Decimal), defaultdict(Decimal), defaultdict(Decimal)
     entries = []
     expenses = defaultdict(Decimal)

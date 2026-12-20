@@ -1,5 +1,6 @@
 """Print-ready sales invoices and supplier bill copies, based on a ledger snapshot."""
 
+from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from reportlab.pdfgen.canvas import Canvas
 
 from .accounts import money
 from .books import bill_status
+from .fonts import face_for, shape
 
 REGULAR, BOLD = "InvoiceText", "InvoiceBold"
 FONTS = Path(__file__).resolve().parent.parent / "fonts" / "inter"
@@ -30,8 +32,16 @@ def amount_words(total, currency):
     lang = "en_IN" if currency == "INR" else "en"
     try:
         words = num2words(f"{total:.2f}", lang=lang, to="currency", currency=currency)
-    except (OverflowError, NotImplementedError):
-        return ""
+    except (OverflowError, NotImplementedError, KeyError, IndexError):
+        major, minor = divmod(int(total * 100), 100)
+        unit = {"AED": "dirhams", "JPY": "yen", "CHF": "Swiss francs", "INR": "rupees"}.get(
+            currency, currency
+        )
+        fraction = {"AED": "fils", "CHF": "centimes", "INR": "paise"}.get(currency, "hundredths")
+        result = num2words(major).capitalize() + " " + unit
+        if minor:
+            result += ", " + num2words(minor) + " " + fraction
+        return result + " only."
     if total == int(total):
         words = words.rsplit(", ", 1)[0]
     return words.capitalize() + " only."
@@ -39,6 +49,7 @@ def amount_words(total, currency):
 
 def wrap(text, width, size, face=REGULAR):
     """Wrap free text and long references to their actual printed widths."""
+    face = face_for(str(text), face)
     lines = []
     for line in simpleSplit(str(text).replace("₹", "INR "), face, size, width):
         while pdfmetrics.stringWidth(line, face, size) > width:
@@ -65,6 +76,8 @@ def header_field(value, width, size):
 def render(client, bill, as_of):
     sale = bill.kind == "receivable"
     title = "INVOICE" if sale else "PURCHASE BILL"
+    if "voucher" in bill.source_type:
+        title = bill.source_type.upper().replace("_", " ")
     currency = client.currency
     counterpart = "BILL TO" if sale else "SUPPLIER"
     business = " ".join(client.name.split())
@@ -82,12 +95,13 @@ def render(client, bill, as_of):
     pdf.setAuthor(business)
 
     def text(x, y, value, size=10, face=REGULAR, color=INK, right=False, limit=None):
+        face = face_for(value, face)
         if limit:
             size = min(size, size * limit / max(1, pdfmetrics.stringWidth(value, face, size)))
         pdf.setFont(face, size)
         pdf.setFillColor(HexColor(color))
         draw = pdf.drawRightString if right else pdf.drawString
-        draw(x, HEIGHT - y, value)
+        draw(x, HEIGHT - y, value, shaping=shape(value))
 
     def bar(x, y, w, h, color):
         pdf.setFillColor(HexColor(color))
@@ -101,6 +115,29 @@ def render(client, bill, as_of):
     reference, ref_size = header_field(bill.number, 196, 12)
     party, party_size = header_field(bill.party.name, 258, 16)
     description = wrap(bill.description.strip() or bill.get_category_display(), 309, 11)
+    items = list(bill.lines.order_by("pk"))
+    if items:
+        description = []
+        for n, item in enumerate(items, 1):
+            for j, part in enumerate(wrap(item.description, 182, 10)):
+                description.append(
+                    (
+                        str(n).zfill(2) if not j else "",
+                        part,
+                        f"{item.quantity.normalize():f}" if not j else "",
+                        (
+                            amount(item.rate)
+                            if item.rate == item.rate.quantize(Decimal(".01"))
+                            else f"{item.rate:f}"
+                        )
+                        if not j
+                        else "",
+                        amount(item.amount) if not j else "",
+                    )
+                )
+        for key, value in [("Discount", -bill.discount), ("Tax", bill.tax)]:
+            if value:
+                description.append(("", key, "", "", amount(value)))
     header_end = max(105, 76 + len(brand) * (brand_size + 4), 84 + len(reference) * (ref_size + 4))
     table_top = header_end + max(141, 95 + len(party) * (party_size + 4))
     row_top = table_top + 33
@@ -129,7 +166,7 @@ def render(client, bill, as_of):
         label(96, 51, "ISSUED BY" if sale else "BILLED TO")
         for i, line in enumerate(brand):
             text(96, 73 + i * (brand_size + 4), line, brand_size, BOLD)
-        text(RIGHT, 61, title, 26, BOLD, right=True)
+        text(RIGHT, 61, title, 26, BOLD, right=True, limit=225)
         for i, line in enumerate(reference):
             text(RIGHT, 82 + i * (ref_size + 4), line, ref_size, BOLD, accent, right=True)
         bar(LEFT, header_end, RIGHT - LEFT, 1, LINE)
@@ -163,11 +200,22 @@ def render(client, bill, as_of):
         text(LEFT + 13, table_top + 21, "NO.", 8.5, BOLD, "#ffffff")
         text(LEFT + 57, table_top + 21, "DESCRIPTION", 8.5, BOLD, "#ffffff")
         text(RIGHT - 13, table_top + 21, f"AMOUNT ({currency})", 8.5, BOLD, "#ffffff", right=True)
-        text(LEFT + 13, row_top + 27, "01" if page_number == 1 else "Cont.", 10, REGULAR, MUTED)
-        for i, line in enumerate(lines):
-            text(LEFT + 57, row_top + 27 + i * 16, line, 11)
-        if final:
-            text(RIGHT - 13, row_top + 27, amount(bill.total), 11, BOLD, right=True, limit=123)
+        if items:
+            text(326, table_top + 21, "QTY", 8.5, BOLD, "#ffffff", right=True)
+            text(419, table_top + 21, "UNIT PRICE", 8.5, BOLD, "#ffffff", right=True)
+            for i, (n, part, qty, price, value) in enumerate(lines):
+                y = row_top + 27 + i * 16
+                text(LEFT + 13, y, n, 9, REGULAR, MUTED, limit=30)
+                text(LEFT + 57, y, part, 10)
+                text(326, y, qty, 10, right=True, limit=40)
+                text(419, y, price, 10, right=True, limit=85)
+                text(RIGHT - 13, y, value, 10, BOLD, right=True, limit=110)
+        else:
+            text(LEFT + 13, row_top + 27, "01" if page_number == 1 else "Cont.", 10, REGULAR, MUTED)
+            for i, line in enumerate(lines):
+                text(LEFT + 57, row_top + 27 + i * 16, line, 11)
+            if final:
+                text(RIGHT - 13, row_top + 27, amount(bill.total), 11, BOLD, right=True, limit=123)
         end = row_top + max(65, 34 + 16 * len(lines))
         bar(LEFT, end, RIGHT - LEFT, 0.8, LINE)
 
@@ -209,6 +257,10 @@ def render(client, bill, as_of):
                 note = f"Please quote {bill.number} as the payment reference."
             else:
                 note = f"Use supplier reference {bill.number} when recording payment."
+            if "voucher" in bill.source_type and not bill.balance:
+                note = "Payment recorded in full."
+            if bill.reference:
+                text(LEFT, note_y - 19, "Reference · " + bill.reference, 10, BOLD, limit=495)
             label(LEFT, note_y, "PAYMENT DETAILS")
             for i, line in enumerate(wrap(note, 251, 10)):
                 text(LEFT, note_y + 21 + i * 15, line)
@@ -227,7 +279,7 @@ def render(client, bill, as_of):
         else:
             text(LEFT, end + 23, "Description continued on the next page", 9, REGULAR, MUTED)
         bar(LEFT, HEIGHT - 63, RIGHT - LEFT, 0.8, LINE)
-        origin = "Demo copy" if client.demo_until else ("Invoice" if sale else "Ledger copy")
+        origin = "Demo copy" if client.demo_until else "Reconstructed ledger copy"
         text(
             LEFT,
             HEIGHT - 40,

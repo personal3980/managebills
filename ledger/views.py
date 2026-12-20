@@ -1,23 +1,48 @@
+import json
 import logging
 from datetime import date
-from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.contrib.auth import logout
-from django.db import transaction
+from django.core.exceptions import ValidationError
 from django.db.models import Max, Min
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.text import slugify
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from .access import current_client, workspace
-from .models import Bill, Dispute, JournalEntry, Plan, Settlement
-from .services import assistant, books, demo, imports, reports, samples, vectors
+from .models import Bill, ImportJob, JournalEntry, Operation, Plan
+from .services import (
+    actions,
+    assistant,
+    books,
+    demo,
+    imports,
+    jobs,
+    questions,
+    reports,
+    samples,
+    vectors,
+)
 
 log = logging.getLogger(__name__)
+
+
+def fiscal_years(client):
+    today = timezone.localdate()
+    year = today.year - int(today.month < client.fiscal_month)
+    dates = [today]
+    for records, field in [
+        (Bill.objects.filter(party__client=client, document__client=client), "issued"),
+        (JournalEntry.objects.filter(client=client), "date"),
+    ]:
+        bounds = records.aggregate(first=Min(field), last=Max(field))
+        dates.extend(d for d in bounds.values() if d)
+    years = [d.year - int(d.month < client.fiscal_month) for d in dates]
+    return today, year, list(range(max(years), min(year - 4, min(years)) - 1, -1))
 
 
 @never_cache
@@ -30,16 +55,9 @@ def home(request):
             logout(request)
             return render(request, "registration/login.html", {"inactive": True}, status=403)
         return redirect("login")
-    today = timezone.localdate()
-    year = today.year - int(today.month < client.fiscal_month)
-    dates = [today]
-    for records, field in [
-        (Bill.objects.filter(party__client=client, document__client=client), "issued"),
-        (JournalEntry.objects.filter(client=client), "date"),
-    ]:
-        bounds = records.aggregate(first=Min(field), last=Max(field))
-        dates.extend(d for d in bounds.values() if d)
-    years = [d.year - int(d.month < client.fiscal_month) for d in dates]
+    today, year, years = fiscal_years(client)
+    thread = request.session.get("thread", {})
+    messages = thread.get("messages", []) if thread.get("client") == client.pk else []
     return render(
         request,
         "workspace.html",
@@ -47,11 +65,14 @@ def home(request):
             "client": client,
             "samples": samples.FILES,
             "expires": int(client.demo_until.timestamp()) if client.demo_until else "",
-            "years": range(max(years), min(year - 4, min(years)) - 1, -1),
+            "years": years,
+            "messages": messages,
             "current_year": year,
             "exports": reports.EXPORTS,
             "plans": Plan.objects.filter(active=True),
-            "payments": client.payment_set.order_by("-created")[:10],
+            "payments": client.payment_set.select_related("plan")
+            .prefetch_related("paymentevent_set")
+            .order_by("-created"),
             "ai_enabled": bool(settings.OPENAI_CHAT_API_KEY),
             "today": today,
         },
@@ -75,7 +96,10 @@ def start_demo(request):
 @workspace
 def upload(request, client):
     try:
-        return JsonResponse(imports.ingest(client, request.FILES.get("file")))
+        if len(request.FILES.getlist("file")) != 1 or len(request.FILES) != 1:
+            raise imports.ImportIssue("Choose one file.")
+        result = jobs.start(client, request.FILES["file"], request.POST.get("review") == "1")
+        return JsonResponse(result, status=202 if result["status"] != "posted" else 200)
     except imports.ImportIssue as exc:
         return JsonResponse({"error": str(exc)}, status=400)
     except Exception as exc:
@@ -92,7 +116,14 @@ def chat(request, client):
     if not 1 <= len(question) <= 600:
         return JsonResponse({"error": "Ask a question of up to 600 characters."}, status=400)
     try:
-        return JsonResponse(assistant.ask(client, question, request.POST.get("previous", "")[:600]))
+        thread = request.session.get("thread", {})
+        messages = thread.get("messages", []) if thread.get("client") == client.pk else []
+        previous = messages[-1]["context"] if messages else request.POST.get("previous", "")[:600]
+        context = questions.followup(question, previous)
+        result = assistant.ask(client, context, previous)
+        messages.append(dict(question=question, context=context, **result))
+        request.session["thread"] = dict(client=client.pk, messages=messages[-12:])
+        return JsonResponse(result)
     except ValueError:
         return JsonResponse(
             {"error": "Check your question and use valid dates such as 2025-04-30."}, status=400
@@ -142,8 +173,10 @@ def bill_pdf(request, client, pk):
         raise Http404 from exc
     bill = get_object_or_404(books.balance_rows(client, day), pk=pk)
     kind = "invoice" if bill.kind == "receivable" else "purchase-bill"
+    if "voucher" in bill.source_type:
+        kind = bill.source_type.replace("_", "-")
     reference = slugify(bill.number) or bill.pk
-    return download(reports.bill_pdf(client, bill, day), f"{kind}-{reference}.pdf")
+    return download(reports.bill_pdf(client, bill, day), f"{bill.pk}-{kind}-{reference}.pdf")
 
 
 @workspace
@@ -161,42 +194,85 @@ def report(request, client, year, kind, csv=False):
 
 @require_POST
 @workspace
-@transaction.atomic
 def update(request, client, pk):
-    now = timezone.localtime()
-    today = now.date()
-    get_object_or_404(
-        Bill.objects.select_for_update(), party__client=client, document__client=client, pk=pk
+    try:
+        return JsonResponse(
+            actions.apply(client, pk, request.POST, request.user.get_username() or "Demo")
+        )
+    except (ValidationError, ValueError) as error:
+        return JsonResponse(
+            {"error": error.messages[0] if isinstance(error, ValidationError) else str(error)},
+            status=400,
+        )
+
+
+@never_cache
+@require_GET
+@workspace
+def details(request, client, pk):
+    today = timezone.localdate()
+    bill = books.balance_rows(client, today).filter(pk=pk).first()
+    if not bill:
+        bill = get_object_or_404(books.balance_rows(client, today, future=True), pk=pk)
+    return JsonResponse(
+        dict(
+            bill=books.serialize(bill, today),
+            disputes=list(bill.disputes.order_by("pk").values()),
+            payments=list(bill.settlements.order_by("pk").values()),
+            lines=list(bill.lines.order_by("pk").values()),
+            tax=bill.tax,
+            discount=bill.discount,
+            operations=list(
+                bill.operations.order_by("-pk").values("action", "actor", "created", "detail")
+            ),
+        )
     )
-    bill = books.balance_rows(client).get(pk=pk)
-    action = request.POST.get("action")
-    if action == "resolve":
-        bill.disputes.filter(resolved__isnull=True).update(resolved=today)
-    else:
+
+
+@never_cache
+@require_GET
+@workspace
+def history(request, client):
+    rows = client.importjob_set.defer("payload").order_by("-pk")
+
+    corrections = (
+        Operation.objects.filter(
+            bill__party__client=client,
+            bill__document__client=client,
+            action__in=["void", "reverse"],
+        )
+        .order_by("-pk")
+        .values("bill__number", "action", "created", "actor", "detail")
+    )
+    return JsonResponse({"jobs": [jobs.summary(j) for j in rows], "corrections": list(corrections)})
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+@workspace
+def job(request, client, pk):
+    obj = get_object_or_404(ImportJob, client=client, pk=pk)
+    if request.method == "POST":
+        cancel = request.POST.get("action") == "cancel"
+        if not cancel and request.POST.get("confirm") != "yes":
+            return JsonResponse({"error": "Review and confirm the import."}, status=400)
         try:
-            amount = Decimal(request.POST.get("amount", ""))
-            valid = (
-                amount.is_finite()
-                and 0 < amount <= bill.balance - bill.disputed
-                and amount.as_tuple().exponent >= -2
-            )
-        except InvalidOperation:
-            valid = False
-        if not valid or today < bill.issued:
-            return JsonResponse(
-                {
-                    "error": "Enter a positive amount within the undisputed balance of an issued bill."
-                },
-                status=400,
-            )
-        if action == "pay":
-            Settlement.objects.create(
-                bill=bill, date=today, time=now.time().replace(microsecond=0), amount=amount
-            )
-        elif action == "dispute":
-            Dispute.objects.create(
-                bill=bill, opened=today, amount=amount, reason=request.POST.get("reason", "")[:240]
-            )
-        else:
-            raise Http404
-    return JsonResponse({"updated": True})
+            result = jobs.finish(client, pk, json.loads(request.POST.get("changes", "{}")), cancel)
+            result["years"] = fiscal_years(client)[2]
+            return JsonResponse(result)
+        except (ValueError, imports.ImportIssue) as e:
+            ImportJob.objects.filter(pk=pk, status="review").update(error=str(e))
+            return JsonResponse({"error": str(e)}, status=400)
+    if request.GET.get("errors") and obj.error:
+        return download(
+            obj.name + "\n" + obj.error, f"import-{pk}.txt", "text/plain; charset=utf-8"
+        )
+    return JsonResponse({**jobs.summary(obj), **obj.payload})
+
+
+@never_cache
+@require_GET
+@workspace
+def checkout_status(request, client, pk):
+    purchase = get_object_or_404(client.payment_set, pk=pk)
+    return JsonResponse({"status": purchase.status})
