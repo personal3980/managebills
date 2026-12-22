@@ -461,41 +461,28 @@ class PostingTests(LedgerCase):
         def pay(name):
             plan = Plan.objects.create(name=name, price=50)
             return Payment.objects.create(
-                plan=plan, client=self.team, amount=50, stripe_id="cs_" + name
+                plan=plan, client=self.team, amount=50, razorpay_order_id="order_" + name
+            )
+
+        def entity(payment, status):
+            return dict(
+                id="pay_" + str(payment.pk),
+                order_id=payment.razorpay_order_id,
+                status=status,
+                amount=5000,
+                currency="INR",
             )
 
         older, newer = pay("Starter"), pay("Pilot")
-
-        def event(payment, kind):
-            obj = dict(
-                id=payment.stripe_id,
-                payment_status="paid",
-                metadata={"payment": str(payment.pk)},
-                amount_total=5000,
-                currency="inr",
-            )
-            record_event(dict(type=kind, id=kind + payment.stripe_id, data=dict(object=obj)))
-
-        event(newer, "checkout.session.completed")
-        event(older, "checkout.session.async_payment_succeeded")
+        record_event(newer, entity(newer, "captured"))
+        record_event(older, entity(older, "captured"))
         self.team.refresh_from_db()
         self.assertEqual(self.team.plan_id, newer.plan_id)
         pending = pay("Other")
-        event(pending, "payment_intent.payment_failed")
-        event(pending, "checkout.session.expired")
-        pending.refresh_from_db()
+        record_event(pending, entity(pending, "failed"))
         self.assertEqual(pending.status, "failed")
-        self.assertEqual(pending.paymentevent_set.count(), 2)
-        with patch(
-            "ledger.payments.stripe.checkout.Session.retrieve",
-            return_value=dict(
-                id=pending.stripe_id,
-                metadata={"payment": str(pending.pk)},
-                payment_status="paid",
-                amount_total=5000,
-                currency="inr",
-            ),
-        ):
+        with patch("ledger.razorpay.attempts", return_value=[entity(pending, "captured")]):
             reconcile(pending)
+        self.assertEqual(pending.paymentevent_set.count(), 2)
         self.team.refresh_from_db()
         self.assertEqual(self.team.plan_id, pending.plan_id)

@@ -1,26 +1,22 @@
-import stripe
-from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
-from ledger.models import Payment
-from ledger.payments import reconcile
+from ledger import payments, razorpay
 
 
 class Command(BaseCommand):
-    help = "Recheck unsettled checkouts against Stripe and replay verified outcomes."
+    help = "Recheck unconfirmed orders against Razorpay."
 
     def handle(self, **options):
-        if not settings.STRIPE_SECRET_KEY:
-            raise CommandError("Stripe is not configured.")
+        if not razorpay.configured():
+            raise CommandError("Razorpay is not configured.")
         failures = []
-        for payment in (
-            Payment.objects.filter(status__in=["pending", "failed"])
-            .exclude(stripe_id="")
-            .iterator()
-        ):
+        orders = payments.current_orders().filter(
+            status__in=["pending", "failed", "authorized", "superseded"]
+        )
+        for payment in orders.iterator():
             try:
-                reconcile(payment)
-            except (stripe.StripeError, KeyError, ValueError):
+                payments.reconcile(payment)
+            except (razorpay.GatewayError, ValueError):
                 failures.append(payment.pk)
         if failures:
             raise CommandError(f"Could not reconcile payments {failures}")

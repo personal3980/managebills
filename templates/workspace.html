@@ -108,11 +108,17 @@
       </section>
       <section id="billing" class="panel tools" hidden>
         <h2>Current plan · {% if expires %}Demo{% else %}{{ client.plan|default:"Unassigned" }}{% endif %}</h2>
-        {% if expires %}<p>Payments are disabled in the demo. Your data expires after 30 minutes.</p>{% endif %}
-        {% for plan in plans %}<div><b>{{ plan.name }}</b> {{ plan.currency }} {{ plan.price }} <button class="primary" data-plan="{{ plan.pk }}" {% if expires %}disabled{% endif %}>Choose plan</button></div>{% empty %}<p>No plans available.</p>{% endfor %}
+        {% if expires %}<p>Payments are disabled in the demo. Your data expires after 30 minutes.</p>
+        {% elif not checkout_enabled %}<p>Checkout is currently unavailable.</p>
+        {% elif test_mode %}<p>Razorpay test mode · No real money will be charged.</p>
+        {% else %}<p>One-time payment via Razorpay</p>{% endif %}
+        {% for plan in plans %}<div><b>{{ plan.name }}</b> {{ plan.currency }} {{ plan.price }} <button class="primary" data-plan="{{ plan.pk }}" {% if expires or not checkout_enabled %}disabled{% endif %}>Choose plan</button></div>{% empty %}<p>No plans available.</p>{% endfor %}
         <p role="status" id="checkout-state"></p>
         <h2>Plan purchase history</h2>
         {% for payment in payments %}<div>{{ payment.created|date:"M j, Y" }} · {{ payment.plan.name }} · {{ payment.currency }} {{ payment.amount }} <b>{{ payment.status|title }}</b>
+          {% if checkout_enabled and payment.razorpay_order_id and payment.test_mode == test_mode and payment.status != 'paid' %}
+            <form method="post" action="{% url 'pay' payment.pk %}">{% csrf_token %}<button class="secondary" name="action" value="check">Check payment status</button></form>
+          {% endif %}
           {% for event in payment.paymentevent_set.all %}<small>{{ event.created|date:"d M H:i" }} · {{ event.kind }}</small>{% endfor %}</div>{% empty %}<p>No payments yet.</p>{% endfor %}
       </section>
     </main>

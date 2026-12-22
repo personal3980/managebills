@@ -294,7 +294,6 @@ requests==2.34.2
     #   langsmith
     #   requests-oauthlib
     #   requests-toolbelt
-    #   stripe
 requests-oauthlib==2.0.0
     # via kubernetes
 requests-toolbelt==1.0.0
@@ -317,8 +316,6 @@ sqlparse==0.6.1
     # via django
 starlette==1.11.2
     # via fastapi
-stripe==17.2.0
-    # via -r requirements.in
 tenacity==9.2.1
     # via
     #   chromadb
@@ -360,7 +357,6 @@ typing-extensions==4.16.0
     #   pydantic-settings
     #   referencing
     #   starlette
-    #   stripe
     #   typing-inspection
 typing-inspection==0.4.5
     # via

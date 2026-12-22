@@ -1,8 +1,6 @@
 from io import StringIO
-from types import SimpleNamespace
 from unittest.mock import patch
 
-import stripe
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
@@ -11,7 +9,7 @@ from django.test import TestCase, override_settings
 from fastapi.testclient import TestClient
 
 from config.asgi import app
-from ledger import payments
+from ledger import payments, razorpay
 from ledger.models import Client, Payment, Plan
 
 FORM = {
@@ -24,7 +22,7 @@ FORM = {
 }
 
 
-@override_settings(STRIPE_SECRET_KEY="", STRIPE_WEBHOOK_SECRET="")
+@override_settings(RAZORPAY_KEY_ID="", RAZORPAY_KEY_SECRET="", RAZORPAY_WEBHOOK_SECRET="")
 class SignupTests(TestCase):
     def test_link_validation_and_no_partial_account(self):
         self.assertContains(self.client.get("/login/"), 'href="/signup/"')
@@ -95,9 +93,7 @@ class SignupTests(TestCase):
         self.assertEqual(Plan.objects.count(), 3)
         self.assertEqual(Plan.objects.get(name="Starter (Test)").price, 123)
         self.assertEqual(payments.offered_plans().count(), 2)
-        with override_settings(
-            STRIPE_SECRET_KEY="sk_live_fixture", STRIPE_WEBHOOK_SECRET="fixture"
-        ):
+        with override_settings(RAZORPAY_KEY_ID="rzp_live_fixture", RAZORPAY_KEY_SECRET="fixture"):
             self.assertFalse(payments.offered_plans().exists())
             self.client.post("/signup/", FORM)
             plan = Plan.objects.get(name="Business (Test)")
@@ -105,18 +101,14 @@ class SignupTests(TestCase):
             self.assertFalse(Payment.objects.exists())
 
 
-@override_settings(STRIPE_SECRET_KEY="sk_test_fixture", STRIPE_WEBHOOK_SECRET="fixture")
+@override_settings(RAZORPAY_KEY_ID="rzp_test_fixture", RAZORPAY_KEY_SECRET="fixture")
 class FirstPurchaseTests(TestCase):
     def setUp(self):
         self.plan = Plan.objects.create(name="Starter", price=499, test_only=True)
         self.request = {"plan": self.plan.pk, "quote": "INR 499.00"}
         self.client.post("/signup/", FORM)
         self.team = Client.objects.get()
-        self.url = "https://checkout.stripe.com/example"
-        mock = patch(
-            "ledger.payments.stripe.checkout.Session.create",
-            return_value=SimpleNamespace(id="cs_1", url=self.url),
-        )
+        mock = patch("ledger.razorpay.create_order", return_value="order_1")
         self.start = mock.start()
         self.addCleanup(mock.stop)
 
@@ -124,40 +116,30 @@ class FirstPurchaseTests(TestCase):
         result = self.client.post(
             "/purchase/", self.request | {"amount": "0.01", "currency": "USD"}
         )
-        self.assertRedirects(result, self.url, fetch_redirect_response=False)
-        return Payment.objects.get()
+        purchase = Payment.objects.get()
+        self.assertRedirects(result, f"/pay/{purchase.pk}/")
+        return purchase
 
-    def details(self, payment, **options):
+    def details(self, **changes):
         return (
             dict(
-                metadata={"payment": str(payment.pk)},
-                id="cs_1",
-                url=self.url,
-                status="open",
-                payment_status="unpaid",
-                amount_total=49900,
-                currency="inr",
+                order_id="order_1", id="pay_first", status="captured", amount=49900, currency="INR"
             )
-            | options
+            | changes
         )
 
     def test_access_only_after_verified_payment_even_on_return(self):
         payment = self.checkout()
-        params = self.start.call_args.kwargs
-        self.assertEqual(params["line_items"][0]["price_data"]["unit_amount"], 49900)
-        self.assertEqual(params["customer_email"], FORM["email"])
-        self.assertTrue(
-            params["success_url"].endswith(f"/purchase/?checkout=return&purchase={payment.pk}")
-        )
+        page = self.client.get(f"/pay/{payment.pk}/")
+        self.assertEqual(page.context["options"]["amount"], 49900)
+        self.assertEqual(page.context["options"]["prefill"]["email"], FORM["email"])
         self.assertContains(
             self.client.get(f"/purchase/?checkout=return&purchase={payment.pk}"),
             "Awaiting payment confirmation",
         )
         self.assertRedirects(self.client.get("/"), "/purchase/")
-        paid = self.details(payment, payment_status="paid", status="complete")
-        event = dict(id="evt_1", type="checkout.session.completed", data={"object": paid})
-        payments.record_event(event)
-        payments.record_event(event)
+        payments.record_event(payment, self.details())
+        payments.record_event(payment, self.details())
         self.team.refresh_from_db()
         self.assertTrue(self.team.available)
         self.assertEqual(self.team.plan, self.plan)
@@ -178,39 +160,33 @@ class FirstPurchaseTests(TestCase):
         self.start.assert_not_called()
         self.assertFalse(Payment.objects.exists())
 
-    def test_cancel_retry_and_async_pending_do_not_start_duplicate_checkout(self):
+    @patch("ledger.razorpay.attempts", return_value=[])
+    def test_cancel_retry_and_pending_capture_do_not_create_duplicates(self, attempts):
         payment = self.checkout()
         self.assertContains(
             self.client.get(f"/purchase/?checkout=cancel&purchase={payment.pk}"),
             "Checkout cancelled",
         )
-        with patch(
-            "ledger.payments.stripe.checkout.Session.retrieve", return_value=self.details(payment)
-        ) as fetch:
-            self.checkout()
-            fetch.return_value = self.details(payment, status="complete")
-            self.assertRedirects(
-                self.client.post("/purchase/", self.request),
-                f"/purchase/?checkout=return&purchase={payment.pk}",
-            )
+        self.checkout()
+        attempts.return_value = [self.details(status="authorized")]
+        self.assertRedirects(
+            self.client.post("/purchase/", self.request),
+            f"/pay/{payment.pk}/",
+            fetch_redirect_response=False,
+        )
+        self.assertContains(self.client.get("/purchase/"), "Waiting for capture")
         self.start.assert_called_once()
         self.assertEqual(Payment.objects.count(), 1)
 
-    def test_switching_plan_expires_previous_open_checkout(self):
+    @patch("ledger.razorpay.attempts", return_value=[])
+    def test_switching_plan_supersedes_previous_open_checkout(self, attempts):
         payment = self.checkout()
         other = Plan.objects.create(name="New plan", price=800)
-        self.start.return_value = SimpleNamespace(id="cs_2", url=self.url)
-        with (
-            patch(
-                "ledger.payments.stripe.checkout.Session.retrieve",
-                return_value=self.details(payment),
-            ),
-            patch("ledger.payments.stripe.checkout.Session.expire") as expire,
-        ):
-            self.client.post("/purchase/", dict(plan=other.pk, quote="INR 800.00"))
-            expire.assert_called_once_with("cs_1", api_key=settings.STRIPE_SECRET_KEY)
+        self.start.return_value = "order_2"
+        self.client.post("/purchase/", dict(plan=other.pk, quote="INR 800.00"))
         payment.refresh_from_db()
-        self.assertEqual(payment.status, "expired")
+        self.assertEqual(payment.status, "superseded")
+        self.assertRedirects(self.client.get(f"/pay/{payment.pk}/"), "/purchase/")
         self.assertEqual(Payment.objects.get(status="pending").plan, other)
 
     def test_verified_recheck_and_cross_owner_isolation(self):
@@ -220,34 +196,30 @@ class FirstPurchaseTests(TestCase):
         Client.objects.create(owner=other, name="A different business", requires_purchase=True)
         browser.force_login(other)
         self.assertEqual(browser.get(f"/billing/{payment.pk}/").status_code, 404)
-        with patch("ledger.payments.stripe.checkout.Session.retrieve") as fetch:
-            fetch.return_value = self.details(payment, payment_status="paid", amount_total=1)
+        self.assertEqual(browser.get(f"/pay/{payment.pk}/").status_code, 404)
+        self.assertEqual(browser.post(f"/pay/{payment.pk}/", {"action": "check"}).status_code, 404)
+        with patch("ledger.razorpay.attempts") as fetch:
+            fetch.return_value = [self.details(amount=1)]
             self.client.post("/purchase/", {"action": "check"})
             self.team.refresh_from_db()
             self.assertFalse(self.team.available)
-            fetch.return_value = self.details(payment, payment_status="paid")
+            fetch.return_value = [self.details()]
             self.client.post("/purchase/", {"action": "check"})
         self.team.refresh_from_db()
         self.assertTrue(self.team.available)
         self.assertEqual(self.client.get(f"/billing/{payment.pk}/").json()["status"], "paid")
 
     def test_checkout_failure_saved_and_late_success_respects_admin_deactivation(self):
-        self.start.side_effect = stripe.StripeError("Provider unavailable")
+        self.start.side_effect = razorpay.GatewayError()
         self.assertContains(self.client.post("/purchase/", self.request), "could not open checkout")
         payment = Payment.objects.get()
         self.assertEqual(payment.status, "failed")
         self.assertTrue(self.team.requires_purchase)
         self.team.active = False
         self.team.save()
-        payment.stripe_id = "cs_1"
+        payment.razorpay_order_id = "order_1"
         payment.save()
-        payments.record_event(
-            dict(
-                id="evt_late",
-                type="checkout.session.async_payment_succeeded",
-                data={"object": self.details(payment, payment_status="paid")},
-            )
-        )
+        payments.record_event(payment, self.details())
         self.team.refresh_from_db()
         self.assertFalse(self.team.available)
         self.assertEqual(self.client.get("/").status_code, 403)

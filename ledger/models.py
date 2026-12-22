@@ -17,7 +17,7 @@ class Plan(models.Model):
     currency = models.CharField(**currency)
     active = models.BooleanField(default=True)
     test_only = models.BooleanField(
-        default=False, help_text="Available only for testing Stripe Checkout."
+        default=False, help_text="Available only in Razorpay test mode."
     )
 
     def __str__(self):
@@ -187,7 +187,10 @@ class Payment(models.Model):
     plan = models.ForeignKey(Plan, on_delete=models.PROTECT)
     amount = models.DecimalField(**money)
     currency = models.CharField(**currency)
-    stripe_id = models.CharField(max_length=255, blank=True)
+    legacy_reference = models.CharField(max_length=255, blank=True)
+    razorpay_order_id = models.CharField(max_length=64, unique=True, null=True, blank=True)
+    razorpay_payment_id = models.CharField(max_length=64, blank=True)
+    test_mode = models.BooleanField(default=False)
     status = models.CharField(max_length=20, default="pending")
     created = models.DateTimeField(auto_now_add=True)
     updated = models.DateTimeField(auto_now=True)

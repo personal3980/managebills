@@ -1,8 +1,6 @@
 """Self-service owners must finish a verified first purchase before opening the ledger."""
 
-import stripe
 from django import forms
-from django.conf import settings
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
@@ -12,7 +10,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
-from . import payments
+from . import payments, razorpay
 from .models import Client
 
 
@@ -65,41 +63,20 @@ def signup(request):
     return render(
         request,
         "registration/signup.html",
-        {"form": form, "plans": payments.offered_plans(), "configured": payments.configured()},
+        {"form": form, "plans": payments.offered_plans(), "configured": razorpay.configured()},
     )
 
 
-@transaction.atomic
 def begin_purchase(client, plan_id, quote):
-    # Serialize clicks for this owner so retries never open competing checkouts.
-    client = Client.objects.select_for_update().get(pk=client.pk)
-    if not client.active or not client.requires_purchase:
-        return redirect("home")
     plan = payments.offered_plans().filter(pk=plan_id).first()
     if not plan or quote != f"{plan.currency} {plan.price:.2f}":
         raise ValueError("This plan has changed. Check the current price and choose again.")
-    previous = client.payment_set.exclude(stripe_id="").order_by("-pk").first()
-    if previous and previous.status in ("pending", "failed"):
-        session = payments.reconcile(previous)
-        if session["payment_status"] == "paid":
-            return redirect("home")
-        if session["status"] == "complete" and previous.status == "pending":
-            return redirect(f"/purchase/?checkout=return&purchase={previous.pk}")
-        if session["status"] == "open":
-            if (previous.plan_id, previous.amount, previous.currency) == (
-                plan.pk,
-                plan.price,
-                plan.currency,
-            ):
-                return redirect(session["url"])
-            stripe.checkout.Session.expire(previous.stripe_id, api_key=settings.STRIPE_SECRET_KEY)
-            previous.status = "expired"
-            previous.save(update_fields=["status", "updated"])
-    try:
-        return redirect(payments.create_session(client, plan))
-    except stripe.StripeError:
-        # Commit the unsuccessful attempt so an administrator can review it.
+    purchase = payments.start_order(client, plan, first_purchase=True)
+    if not purchase:
         return None
+    if purchase.status == "paid":
+        return redirect("home")
+    return redirect("pay", pk=purchase.pk)
 
 
 @never_cache
@@ -112,16 +89,24 @@ def purchase(request):
     if not client.requires_purchase:
         return redirect("/?section=billing")
 
-    configured = payments.configured()
+    configured = razorpay.configured()
     error = ""
-    latest = client.payment_set.select_related("plan").order_by("-pk").first()
+    latest = (
+        payments.current_orders()
+        .filter(client=client)
+        .select_related("plan")
+        .order_by("-pk")
+        .first()
+    )
     if request.method == "POST":
         if not configured:
             error = "Checkout is unavailable. Your account is saved."
         else:
             try:
-                if request.POST.get("action") == "check" and latest and latest.stripe_id:
+                if request.POST.get("action") == "check" and latest:
                     payments.reconcile(latest)
+                    if latest.status == "paid":
+                        return redirect("home")
                     return redirect(f"/purchase/?checkout=return&purchase={latest.pk}")
                 plan_id = request.POST.get("plan", "")
                 if not plan_id.isdecimal() or len(plan_id) > 18:
@@ -129,12 +114,18 @@ def purchase(request):
                 response = begin_purchase(client, int(plan_id), request.POST.get("quote"))
                 if response:
                     return response
-                error = "Stripe could not open checkout. Please try again."
+                error = "Razorpay could not open checkout. Please try again."
             except ValueError as exc:
                 error = str(exc)
-            except (stripe.StripeError, KeyError):
+            except razorpay.GatewayError:
                 error = "Could not verify the previous checkout. Please try again."
-            latest = client.payment_set.select_related("plan").order_by("-pk").first()
+            latest = (
+                payments.current_orders()
+                .filter(client=client)
+                .select_related("plan")
+                .order_by("-pk")
+                .first()
+            )
 
     state = ""
     if latest and str(latest.pk) == request.GET.get("purchase"):
@@ -146,6 +137,7 @@ def purchase(request):
             "client": client,
             "plans": payments.offered_plans(),
             "configured": configured,
+            "test_mode": razorpay.test_mode(),
             "latest": latest,
             "state": state,
             "error": error,

@@ -1,0 +1,76 @@
+{% extends "registration/enroll.html" %}
+{% block title %}Razorpay checkout · ManageBills{% endblock %}
+{% block step %}
+<section class="enroll-panel purchase-panel">
+  <h1>Complete your purchase</h1>
+  <p>One-time payment for <strong>{{ purchase.client.name }}</strong></p>
+  <div class="buy-plan">
+    <div><strong>{{ purchase.plan.name }}</strong><small>{{ purchase.currency }} {{ purchase.amount|floatformat:"2g" }}</small></div>
+    {% if options %}<button type="button" class="primary" id="open-payment">Pay with Razorpay</button>{% endif %}
+  </div>
+  {% if purchase.test_mode %}<small>Test mode · No real money will be charged.</small>{% endif %}
+  <p role="status" class="signup-notice" id="payment-message">{% if error %}We could not confirm your payment. Check its status before paying again.{% else %}Opening Razorpay Checkout…{% endif %}</p>
+  <form method="post" id="confirm-payment" class="check-payment">
+    {% csrf_token %}
+    <button class="secondary" name="action" value="check">Check payment status</button>
+  </form>
+  <a href="{{ back }}">Back to plans</a>
+</section>
+{% if options %}
+{{ options|json_script:"payment-options" }}
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+  const options = JSON.parse(document.getElementById('payment-options').textContent);
+  const message = document.getElementById('payment-message');
+  const button = document.getElementById('open-payment');
+  const form = document.getElementById('confirm-payment');
+  function submitPayment(fields) {
+    button.disabled = true;
+    message.textContent = 'Checking payment with Razorpay…';
+    for (const [name, value] of Object.entries(fields)) {
+      const input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = name;
+      input.value = value;
+      form.appendChild(input);
+    }
+    form.submit();
+  }
+  function openPayment() {
+    button.disabled = true;
+    let submitted = false;
+    try {
+      const checkout = new Razorpay({
+        ...options,
+        retry: { enabled: false },
+        handler(result) {
+          submitted = true;
+          submitPayment({
+            razorpay_order_id: result.razorpay_order_id,
+            razorpay_payment_id: result.razorpay_payment_id,
+            razorpay_signature: result.razorpay_signature
+          });
+        },
+        modal: {
+          ondismiss() {
+            if (submitted) return;
+            message.textContent = 'Checkout closed. You can resume here or choose another plan.';
+            button.disabled = false;
+          }
+        }
+      });
+      checkout.on('payment.failed', () => {
+        submitted = true;
+        submitPayment({ action: 'check' });
+      });
+      checkout.open();
+    } catch {
+      message.textContent = 'Razorpay could not load. Refresh this page to retry.';
+      button.disabled = false;
+    }
+  }
+  button.addEventListener('click', openPayment);
+  openPayment();
+</script>
+{% endif %}
+{% endblock %}

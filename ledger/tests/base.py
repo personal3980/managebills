@@ -7,7 +7,9 @@ from django.test import TestCase, override_settings
 from ledger.models import Bill, Client, Document, Party
 
 
-@override_settings(OPENAI_CHAT_API_KEY="", STRIPE_SECRET_KEY="", STRIPE_WEBHOOK_SECRET="")
+@override_settings(
+    OPENAI_CHAT_API_KEY="", RAZORPAY_KEY_ID="", RAZORPAY_KEY_SECRET="", RAZORPAY_WEBHOOK_SECRET=""
+)
 class LedgerCase(TestCase):
     @classmethod
     def setUpTestData(cls):

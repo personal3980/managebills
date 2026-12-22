@@ -12,10 +12,12 @@
     <p class="signup-notice" role="status">Your last checkout {{ latest.status }}. You can try again below.</p>
   {% elif state == 'cancel' %}
     <p class="signup-notice" role="status">Checkout cancelled. Your account is saved. Choose a plan to continue.</p>
+  {% elif latest.status == 'authorized' %}
+    <p class="signup-notice" role="status">Payment authorized. Waiting for capture by Razorpay. Please do not pay again.</p>
   {% elif latest.status == 'pending' %}
     <p class="signup-notice" role="status" id="pending-payment">Awaiting payment confirmation for {{ latest.plan.name }}. If you already paid, check the status before trying again.</p>
   {% endif %}
-  {% if latest.stripe_id and configured and latest.status != 'expired' %}
+  {% if latest.razorpay_order_id and configured and latest.status != 'superseded' %}
     <form method="post" action="{% url 'purchase' %}" class="check-payment">{% csrf_token %}
       <button class="secondary" name="action" value="check"><i data-lucide="refresh-cw"></i> Check payment status</button>
     </form>
@@ -26,14 +28,14 @@
       <input type="hidden" name="plan" value="{{ plan.pk }}">
       <input type="hidden" name="quote" value="{{ plan.currency }} {{ plan.price|floatformat:'2u' }}">
       <div><strong>{{ plan.name }}</strong><small>{{ plan.currency }} {{ plan.price|floatformat:"2g" }}</small></div>
-      <button class="primary" type="submit" aria-label="Purchase {{ plan.name }}" {% if not configured %}disabled{% endif %}>
+      <button class="primary" type="submit" aria-label="Purchase {{ plan.name }}" {% if not configured or latest.status == 'authorized' %}disabled{% endif %}>
         {% if latest.plan_id == plan.pk and latest.status == 'pending' %}Resume{% else %}Purchase{% endif %} <i data-lucide="arrow-up-right"></i>
       </button>
     </form>
   {% empty %}
     <p class="signup-notice">No plans are currently available. Check back later.</p>
   {% endfor %}
-  <small class="purchase-hint"><i data-lucide="lock-keyhole"></i> Stripe handles your payment. Your workspace opens once payment is confirmed.</small>
+  <small class="purchase-hint"><i data-lucide="lock-keyhole"></i> {% if test_mode %}Razorpay test mode · No real money will be charged.{% else %}Razorpay handles your payment.{% endif %} Your workspace opens once payment is confirmed.</small>
 </section>
 <script>
 $('.buy-plan').on('submit', function () {
@@ -43,11 +45,11 @@ $('.buy-plan').on('submit', function () {
 $(window).on('pageshow', function (event) {
   if (event.originalEvent.persisted) location.reload();
 });
-{% if latest.status == 'pending' and configured %}
+{% if configured and latest.status == 'pending' or configured and latest.status == 'authorized' %}
 let checks = 0;
 function checkPayment() {
   $.getJSON('/billing/{{ latest.pk }}/').done(function (payment) {
-    if (payment.status !== 'pending') location.replace("{% url 'purchase' %}");
+    if (!['pending', 'authorized'].includes(payment.status)) location.replace("{% url 'purchase' %}");
     else if (++checks < 20) setTimeout(checkPayment, 3000);
   });
 }

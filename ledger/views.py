@@ -14,6 +14,7 @@ from django.utils.text import slugify
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from . import razorpay
 from .access import current_client, workspace
 from .models import Bill, Client, ImportJob, JournalEntry, Operation, Payment
 from .payments import offered_plans
@@ -79,6 +80,8 @@ def home(request):
             "current_year": year,
             "exports": reports.EXPORTS,
             "plans": offered_plans(),
+            "checkout_enabled": razorpay.configured(),
+            "test_mode": razorpay.test_mode(),
             "payments": client.payment_set.select_related("plan")
             .prefetch_related("paymentevent_set")
             .order_by("-created"),

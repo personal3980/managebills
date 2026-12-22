@@ -1,6 +1,6 @@
 # ManageBills
 
-ManageBills turns invoices, vouchers and spreadsheets into a client-specific MySQL ledger. It includes a Django administration site, a FastAPI dashboard endpoint, PDF exports, Stripe Checkout and an assistant that can query the current workspace.
+ManageBills turns invoices, vouchers and spreadsheets into a client-specific MySQL ledger. It includes a Django administration site, a FastAPI dashboard endpoint, PDF exports, Razorpay Checkout and an assistant that can query the current workspace.
 
 ## Try it locally
 
@@ -66,9 +66,9 @@ Use the ASGI command above. It runs FastAPI, Django, static files and the mainte
 
 Select **Sign up & purchase** at the top right of the [sign-in page](http://127.0.0.1:8000/login/). Enter a business name, ledger currency, username, email address and password. The account is saved before checkout. Sign in again with the same username to resume an unfinished purchase at [Choose a plan](http://127.0.0.1:8000/purchase/). If checkout is unavailable, the account stays pending.
 
-Select an active plan to pay once through Stripe. The plan currency is separate from the currency used for bills. Returning from checkout does not grant access on its own. A verified payment unlocks the workspace. If confirmation is delayed, use **Check payment status**. Retrying the same open checkout reuses the session. Choosing a different plan [expires the previous open Stripe session](https://docs.stripe.com/api/checkout/sessions/expire).
+Select an active plan to pay once through Razorpay. The plan currency is separate from the currency used for bills. If confirmation is delayed, use **Check payment status**. Retrying the same plan and price reuses its existing order. Selecting a different plan replaces the previous checkout in ManageBills. A payment awaiting capture blocks a second purchase.
 
-After migrating, run `python manage.py seed_test_plans` to create Starter (INR 499), Professional (INR 999) and Business (INR 1,999). The command leaves existing plans unchanged. All three are marked **Test only**. They are visible before Stripe is configured and can be purchased with Stripe test credentials. Live checkout excludes these plans. Create regular plans in **Admin → Plans** for live sales. The sample plans have different prices and use the same application features.
+After migrating, run `python manage.py seed_test_plans` to create Starter (INR 499), Professional (INR 999) and Business (INR 1,999). The command leaves existing plans unchanged. All three are marked **Test only**. They are visible before Razorpay is configured and can be purchased with Razorpay test credentials. Live checkout excludes these plans. Create regular plans in **Admin → Plans** for live sales. The sample plans have different prices and use the same application features.
 
 Admin can filter clients by **Requires purchase**. Existing clients and accounts created directly by admin keep their original access rules. Manual deactivation always blocks workspace access. Demo records stay separate from new accounts.
 
@@ -178,21 +178,24 @@ Explicit timezone offsets are converted to the configured local timezone. Confli
 
 These are management reports based on the records entered. They cannot infer opening capital, inventory valuation, depreciation, taxes or transactions missing from the documents. Supply appropriate entries through **Journal entries** and reconcile the output before financial use. Journal adjustments affect statements only. Customer-level balances come from bills and their dated events.
 
-## Stripe Checkout
+## Razorpay Checkout
 
-Payment is a one-time plan purchase. Add `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and the externally reachable `SITE_URL` to `.env`, then restart. Use Stripe test mode first. The server builds prices from the database. Supported plan currencies are INR, USD, EUR, GBP, CAD, AUD, SGD, NZD and AED.
+ManageBills uses [Razorpay Standard Checkout](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/integration-steps/) for one-time plan purchases. The included sample plans are priced in INR. Payments are disabled in anonymous demos. A workspace owner can purchase a first plan from **Sign up & purchase** or change plans in **Plan & billing**.
 
-Register `/stripe/webhook/` for the following events.
+### Local test setup
 
-- `checkout.session.completed`
-- `checkout.session.async_payment_succeeded`
-- `checkout.session.async_payment_failed`
-- `checkout.session.expired`
-- `payment_intent.payment_failed`
+1. Finish signing up in the [Razorpay Dashboard](https://dashboard.razorpay.com/). Select **Test Mode**, open **Account & Settings → API Keys** and [generate a test key pair](https://razorpay.com/docs/payments/dashboard/account-settings/api-keys/).
+2. Set `RAZORPAY_KEY_ID` to the ID beginning with `rzp_test_` and set `RAZORPAY_KEY_SECRET` to its matching secret in the private `.env`. Keep both out of source control. Only the public key ID goes to Checkout. Dashboard passwords are separate from application credentials.
+3. Run `python manage.py migrate` and `python manage.py seed_test_plans`, then restart the server. If either credential is missing, checkout stays disabled. Keep test orders in a separate database from production. Test purchases can unlock workspaces in the database where they are made.
+4. Sign up locally and choose a test plan. Use the [Razorpay test payment methods](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/integration-steps/) to simulate a success and a failure. Check **Admin → Payments** and **Payment events** for order IDs, payment IDs, status and event history. Choose **Check payment status** to fetch a payment after an interrupted checkout.
 
-For local testing, use `stripe listen --forward-to http://127.0.0.1:8000/stripe/webhook/` and set the listener's signing secret. The [Stripe fulfillment guide](https://docs.stripe.com/checkout/fulfillment) explains webhook delivery. Plan activation requires a paid checkout verified by a signed event or server-side reconciliation, matching the stored session ID, amount and currency. A return URL cannot grant access. Event IDs are deduplicated and a late failure cannot downgrade a paid purchase. Check **Payments** and **Payment events** in Django admin. A purchase does not override manual deactivation.
+The server creates orders from stored plan prices in the currency’s smallest unit. Supported plan currencies are INR, USD, EUR, GBP, CAD, AUD, SGD, NZD and AED. Availability depends on the merchant account. ManageBills verifies the checkout signature against the saved order ID, retrieves the payment from Razorpay and checks the order, currency and amount. Only a captured payment activates the plan. Authorization alone leaves it awaiting capture. Use automatic capture in your Razorpay account or capture authorized payments there.
 
-The latest purchased plan among paid checkouts wins, ordered by local purchase ID. A late event for an older order preserves the newer entitlement. **Plan & billing** shows purchase and event history, including failed attempts and expired sessions. Cancellation and return pages cannot grant entitlement. Run `python manage.py reconcile_payments` to recheck outstanding sessions with Stripe after an outage. These are one-time purchases, with no automatic renewals.
+### Webhooks and recovery
+
+The local checkout can confirm payments through the signed browser response and server API. For asynchronous updates, add a [webhook](https://razorpay.com/docs/webhooks/validate-test/) in the same dashboard mode with a public HTTPS URL ending in `/razorpay/webhook/`. Razorpay cannot deliver directly to localhost. Choose a separate random webhook secret, save it in both the dashboard and `RAZORPAY_WEBHOOK_SECRET`, and restart the app. Subscribe to `payment.authorized`, `payment.captured` and `payment.failed`. The endpoint rejects unsigned data and stays disabled without a webhook secret.
+
+Run `python manage.py reconcile_payments` to check outstanding orders after an outage. Duplicate deliveries are safe. Late failures cannot reverse a paid order, and late captures cannot replace a more recent paid plan. Manual deactivation is preserved. Historical gateway references remain in the database for audit and are excluded from reconciliation.
 
 ## API compatibility
 
@@ -216,14 +219,14 @@ python manage.py makemigrations --check --dry-run
 python manage.py test
 ```
 
-The Django suite requires permission to create and drop a separate `test_managebills` database. It uses temporary Chroma directories, synthetic SDK responses and locally signed Stripe fixtures. No paid API calls are needed. The optional browser test requires Google Chrome, a running local server with the key unset, and `python -m pip install playwright`. Run `python scripts/browser_test.py`. Set `SITE_URL` to override the local test origin.
+The Django suite requires permission to create and drop a separate `test_managebills` database. It uses temporary Chroma directories, synthetic SDK responses and locally signed Razorpay fixtures. No paid API calls are needed. The optional browser test requires Google Chrome, a running local server with the key unset, and `python -m pip install playwright`. Run `python scripts/browser_test.py`. Set `SITE_URL` to override the local test origin.
 
 | Path | Purpose |
 | --- | --- |
 | `config/` | Django settings, routes, FastAPI and maintenance tasks |
 | `ledger/models.py`, `ledger/migrations/` | MySQL schema and constraints |
 | `ledger/views.py`, `ledger/access.py`, `ledger/admin.py` | Authenticated operations, session isolation and administration |
-| `ledger/payments.py` | Stripe Checkout and signed payment events |
+| `ledger/payments.py`, `ledger/razorpay.py` | Razorpay Checkout and signed payment events |
 | `ledger/services/imports.py`, `jobs.py`, `ai.py`, `vectors.py` | Extraction, batch validation and indexing |
 | `ledger/services/assistant.py`, `questions.py`, `books.py`, `actions.py`, `reports.py` | Retrieval, ledger math and PDF generation |
 | `ledger/services/journal.py`, `register.py` | Double entries, CSV exports and paginated debit and credit tables |

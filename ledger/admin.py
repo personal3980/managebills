@@ -80,9 +80,19 @@ class ReadOnly(admin.ModelAdmin):
 
 @admin.register(Payment)
 class PaymentAdmin(ReadOnly):
-    list_display = ["client", "plan", "amount", "currency", "status", "stripe_id", "updated"]
-    list_filter = ["status", "plan"]
-    search_fields = ["stripe_id", "client__name"]
+    list_display = [
+        "client",
+        "plan",
+        "amount",
+        "currency",
+        "status",
+        "test_mode",
+        "razorpay_order_id",
+        "razorpay_payment_id",
+        "updated",
+    ]
+    list_filter = ["status", "test_mode", "plan"]
+    search_fields = ["razorpay_order_id", "razorpay_payment_id", "legacy_reference", "client__name"]
 
 
 @admin.register(PaymentEvent)

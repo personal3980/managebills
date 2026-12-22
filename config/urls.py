@@ -24,5 +24,6 @@ urlpatterns = [
     path("reports/<int:year>/<str:kind>/", views.report),
     path("reports/<int:year>/<str:kind>/csv/", views.report, {"csv": True}),
     path("checkout/<int:plan_id>/", payments.checkout),
-    path("stripe/webhook/", payments.webhook),
+    path("pay/<int:pk>/", payments.pay, name="pay"),
+    path("razorpay/webhook/", payments.webhook, name="razorpay_webhook"),
 ]
