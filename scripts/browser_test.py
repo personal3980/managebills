@@ -76,7 +76,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     expect(tab.locator("#details .dispute-note")).to_contain_text("₹15.00")
     tab.locator("#details .close").click()
     tab.locator(".prompt input").fill("What is pending for Bright Works?")
-    tab.locator(".prompt .ask button").click()
+    tab.locator(".prompt .ask button[type=submit]").click()
     expect(tab.locator(".message").last).to_contain_text("2,329.85")
     url = tab.locator(".message a").first.get_attribute("href")
     print("chat answer", tab.locator(".message").last.inner_text())

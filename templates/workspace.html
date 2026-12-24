@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Dashboard · ManageBills{% endblock %}
 {% block body %}
-<div id="workspace" data-currency="{{ client.currency }}" data-expires="{{ expires }}" data-fiscal="{{ client.fiscal_month }}">
+<div id="workspace" data-transcribe="{{ ai_enabled|yesno:'server,browser' }}" data-currency="{{ client.currency }}" data-expires="{{ expires }}" data-fiscal="{{ client.fiscal_month }}">
   <div class="shade"></div>
   <aside>
     <div class="brand"><img src="/static/logo.svg" alt="">ManageBills</div>
@@ -62,11 +62,11 @@
           </section>
           <section class="panel prompt">
             <div class="stars"><i data-lucide="sparkles"></i></div>
-            <h2>Ask your bills</h2>
-            <p>Get answers from your workspace.</p>
+            <h2>AI assistant</h2>
+            <p>Ask a question or log income and expenses.</p>
             <button class="suggest">How much is overdue?<i data-lucide="arrow-up-right"></i></button>
             <button class="suggest">Show pending receivables<i data-lucide="arrow-up-right"></i></button>
-            <form class="ask"><input aria-label="Question" maxlength="600" placeholder="Ask a question…" required><button aria-label="Send question"><i data-lucide="arrow-up"></i></button></form>
+            {% include "assistant_input.html" with compact=True %}
           </section>
         </div>
         <section class="panel table-panel">
@@ -82,14 +82,47 @@
       </section>
       <section class="panel chat" id="chat" hidden>
         <div id="messages" role="log">
-          <div class="chat-welcome"><div class="stars"><i data-lucide="sparkles"></i></div><h2>What would you like to know?</h2><p>Ask about a bill, party, month or year.</p>
-          <button class="suggest">How much is overdue?</button>
-          <button class="suggest">Show pending receivables</button>
-          <button class="suggest">Show disputed amounts by party</button></div>
+          <div class="chat-welcome">
+            <div class="stars"><i data-lucide="sparkles"></i></div>
+            <h2>What would you like to do?</h2>
+            <p>Ask about your bills or tell me what you spent or earned.</p>
+            <div class="entry-examples">
+              <button type="button" data-example="I spent 250 on lunch today"><i data-lucide="arrow-up-right"></i><span><strong>Log an expense</strong>I spent 250 on lunch today</span></button>
+              <button type="button" data-example="I received 5000 from Mira for consulting"><i data-lucide="arrow-down-left"></i><span><strong>Log income</strong>I received 5000 from Mira for consulting</span></button>
+            </div>
+            <button class="suggest">How much is overdue?</button>
+            <button class="suggest">Show pending receivables</button>
+            <button class="suggest">Show disputed amounts by party</button>
+          </div>
         </div>
-        <form class="ask"><input maxlength="600" aria-label="Ask your bills" placeholder="Ask about your bills…" required><button aria-label="Send"><i data-lucide="arrow-up"></i></button></form>
-        <small>Answers use only this workspace. {% if not ai_enabled %}Local search mode · OpenAI is not configured.{% endif %}</small>
+        {% include "assistant_input.html" %}
+        {% if ai_enabled %}
+          <label class="voice-device" hidden>Microphone
+            <select aria-label="Microphone input"></select>
+          </label>
+        {% endif %}
+        <small>Only this workspace · Review entries before saving. {% if ai_enabled %}Voice uses OpenAI transcription.{% else %}Local search · Voice uses browser recognition where available.{% endif %}</small>
       </section>
+      <template id="entry-review">
+        <form class="entry-card">
+          <h2>Review entry</h2>
+          <p>Record money already paid or received.</p>
+          <div class="entry-fields">
+            <label>Type<select name="category"><option value="expense">Expense</option><option value="income">Income</option></select></label>
+            <label>Amount ({{ client.currency }})<input name="amount" required inputmode="decimal" maxlength="22"></label>
+            <label class="wide">Description<input name="description" required maxlength="500"></label>
+            <label class="wide">Party (optional)<input name="party" placeholder="Who did you pay or receive money from?" maxlength="160"></label>
+            <label>Date<input name="day" type="date" required max="{{ today|date:'Y-m-d' }}"></label>
+            <label>Time (optional)<input name="clock" type="time" step="1"></label>
+          </div>
+          <div class="entry-error" role="alert"></div>
+          <div class="entry-actions">
+            <button class="secondary" type="button" data-cancel>Cancel</button>
+            <button class="primary" type="submit">Save entry</button>
+          </div>
+          <small>Or say “Save entry” or “Cancel”.</small>
+        </form>
+      </template>
       <section id="imports" class="panel tools" hidden>
         <h2>Import history</h2><p>Reviews expire after 24 hours or when your demo ends. You can leave this screen while a file is being read.</p>
         <div id="jobs"></div>
@@ -195,6 +228,9 @@
 <div id="toast" role="status" hidden></div>
 <script src="/static/vendor/chart.umd.js"></script>
 {{ messages|json_script:"thread" }}
+{{ draft|json_script:"pending-entry" }}
 <script src="/static/app.js"></script>
+<script src="/static/assistant.js"></script>
+<script src="/static/voice.js"></script>
 <script src="/static/imports.js"></script>
 {% endblock %}

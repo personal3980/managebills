@@ -78,7 +78,7 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 
 @app.middleware("http")
 async def limit_uploads(request, call_next):
-    if request.method == "POST" and request.url.path == "/upload/":
+    if request.method == "POST" and request.url.path in ("/upload/", "/chat/voice/"):
         length = request.headers.get("content-length", "")
         # Allow multipart framing. Django checks the exact file length.
         if not length.isdigit() or int(length) > settings.MAX_FILE + 65536:

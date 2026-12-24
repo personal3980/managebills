@@ -56,7 +56,9 @@ class Item(ai.Schema):
 class Record(ai.Schema):
     issuer: str = ""
     buyer: str = ""
-    source_type: Literal["invoice", "payment_voucher", "expense_voucher"] = "invoice"
+    source_type: Literal["invoice", "payment_voucher", "expense_voucher", "receipt_voucher"] = (
+        "invoice"
+    )
     reference: str = ""
     items: list[Item] = []
     tax: Decimal = Decimal(0)

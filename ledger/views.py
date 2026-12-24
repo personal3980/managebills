@@ -23,12 +23,14 @@ from .services import (
     assistant,
     books,
     demo,
+    entries,
     imports,
     jobs,
     questions,
     reports,
     samples,
     vectors,
+    voice,
 )
 
 log = logging.getLogger(__name__)
@@ -77,6 +79,7 @@ def home(request):
             "expires": int(client.demo_until.timestamp()) if client.demo_until else "",
             "years": years,
             "messages": messages,
+            "draft": active_draft(thread, client),
             "current_year": year,
             "exports": reports.EXPORTS,
             "plans": offered_plans(),
@@ -121,24 +124,95 @@ def upload(request, client):
         )
 
 
+def active_draft(thread, client):
+    draft = thread.get("draft")
+    if (
+        thread.get("client") == client.pk
+        and draft
+        and timezone.now().timestamp() - draft["created"] < 900
+    ):
+        return draft
+
+
+@require_POST
+@workspace
+def transcribe(request, client):
+    if not settings.OPENAI_CHAT_API_KEY:
+        return JsonResponse({"error": "Server transcription is not configured."}, status=503)
+    if len(request.FILES) != 1 or len(request.FILES.getlist("audio")) != 1:
+        return JsonResponse({"error": "Send a single voice recording."}, status=400)
+    try:
+        return JsonResponse({"text": voice.transcribe(request.FILES["audio"])})
+    except voice.VoiceError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    except Exception as exc:
+        log.warning("Transcription failed (%s)", type(exc).__name__)
+        return JsonResponse(
+            {"error": "Could not transcribe this recording. Try again or type your message."},
+            status=502,
+        )
+
+
 @require_POST
 @workspace
 def chat(request, client):
+    thread = request.session.get("thread", {})
+    if thread.get("client") != client.pk:
+        thread = {"client": client.pk, "messages": []}
+    messages = thread["messages"]
+    draft = active_draft(thread, client)
+    action = request.POST.get("action", "")
     question = request.POST.get("question", "").strip()
-    if not 1 <= len(question) <= 600:
-        return JsonResponse({"error": "Ask a question of up to 600 characters."}, status=400)
     try:
-        thread = request.session.get("thread", {})
-        messages = thread.get("messages", []) if thread.get("client") == client.pk else []
-        previous = messages[-1]["context"] if messages else request.POST.get("previous", "")[:600]
-        context = questions.followup(question, previous)
-        result = assistant.ask(client, context, previous)
+        if action:
+            key = request.POST.get("draft_id", "")
+            if action == "save" and messages and key and messages[-1].get("saved_id") == key:
+                return JsonResponse(messages[-1])
+            if action not in ("save", "cancel") or not draft or draft["id"] != key:
+                return JsonResponse(
+                    {"error": "This entry expired or changed. Please start again."}, status=409
+                )
+            if action == "cancel":
+                thread.pop("draft", None)
+                request.session["thread"] = thread
+                return JsonResponse(
+                    {"answer": "Entry cancelled. Nothing was saved.", "evidence": []}
+                )
+            result = entries.save(client, draft, request.POST)
+            question = draft["question"]
+            result["saved_id"] = key
+            context = ""
+            thread.pop("draft", None)
+        else:
+            if not 1 <= len(question) <= 600:
+                return JsonResponse(
+                    {"error": "Send a message of up to 600 characters."}, status=400
+                )
+            candidate = entries.preview(question, client)
+            if candidate:
+                thread["draft"] = candidate
+                request.session["thread"] = thread
+                return JsonResponse(
+                    {
+                        "answer": "Review your entry before saving.",
+                        "evidence": [],
+                        "draft": candidate,
+                    }
+                )
+            previous = next((m["context"] for m in reversed(messages) if m.get("context")), "")
+            if not messages:
+                previous = request.POST.get("previous", "")[:600]
+            context = questions.followup(question, previous)
+            result = assistant.ask(client, context, previous)
         messages.append(dict(question=question, context=context, **result))
-        request.session["thread"] = dict(client=client.pk, messages=messages[-12:])
+        thread["messages"] = messages[-12:]
+        request.session["thread"] = thread
         return JsonResponse(result)
+    except (entries.EntryError, imports.ImportIssue) as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
     except ValueError:
         return JsonResponse(
-            {"error": "Check your question and use valid dates such as 2025-04-30."}, status=400
+            {"error": "Check the amount and date. Use a date such as 2025-04-30."}, status=400
         )
     except Exception as exc:
         log.warning("Chat failed (%s)", type(exc).__name__)

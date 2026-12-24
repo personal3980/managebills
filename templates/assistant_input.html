@@ -1,0 +1,10 @@
+<form class="ask">
+  <input maxlength="600" aria-label="{% if compact %}Question{% else %}Ask your bills{% endif %}" placeholder="{% if compact %}Ask or log an entry…{% else %}Ask a question or type “Spent 250 on lunch”…{% endif %}" required>
+  <span class="voice-status" role="status" hidden></span>
+  <meter class="voice-level" aria-label="Microphone level" min="0" max="1" value="0" hidden></meter>
+  <button type="button" class="discard-voice" aria-label="Discard recording" hidden><i data-lucide="x"></i></button>
+  <button type="button" class="microphone" aria-label="Start voice input" title="Start voice input · {% if ai_enabled %}OpenAI transcription{% else %}Browser speech recognition{% endif %}">
+    <i data-lucide="mic"></i><i data-lucide="square"></i>
+  </button>
+  <button type="submit" aria-label="{% if compact %}Send question{% else %}Send{% endif %}"><i data-lucide="arrow-up"></i></button>
+</form>

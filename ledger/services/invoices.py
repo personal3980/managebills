@@ -75,11 +75,17 @@ def header_field(value, width, size):
 
 def render(client, bill, as_of):
     sale = bill.kind == "receivable"
+    currency = client.currency
     title = "INVOICE" if sale else "PURCHASE BILL"
+    counterpart = "BILL TO" if sale else "SUPPLIER"
+    business_role = "ISSUED BY" if sale else "BILLED TO"
+    total_label = "Invoice total" if sale else "Bill total"
     if "voucher" in bill.source_type:
         title = bill.source_type.upper().replace("_", " ")
-    currency = client.currency
-    counterpart = "BILL TO" if sale else "SUPPLIER"
+        total_label = "Voucher total"
+    if bill.source_type in ("receipt_voucher", "payment_voucher"):
+        business_role = "RECEIVED BY" if sale else "PAID BY"
+        counterpart = "RECEIVED FROM" if sale else "PAID TO"
     business = " ".join(client.name.split())
     initials = "".join(part[0] for part in business.split()[:2]).upper()
     state = bill_status(bill, as_of)
@@ -163,7 +169,7 @@ def render(client, bill, as_of):
             BOLD,
             "#ffffff",
         )
-        label(96, 51, "ISSUED BY" if sale else "BILLED TO")
+        label(96, 51, business_role)
         for i, line in enumerate(brand):
             text(96, 73 + i * (brand_size + 4), line, brand_size, BOLD)
         text(RIGHT, 61, title, 26, BOLD, right=True, limit=225)
@@ -184,10 +190,18 @@ def render(client, bill, as_of):
                 MUTED,
             )
 
+        second_date = ("Due date", bill.due.strftime("%d %b %Y"))
+        if (
+            bill.source_type.endswith("_voucher")
+            and bill.issued_time
+            and bill.issued == bill.due
+            and not bill.balance
+        ):
+            second_date = ("Issue time", bill.issued_time.strftime("%H:%M:%S"))
         for i, (key, value) in enumerate(
             [
                 ("Issue date", bill.issued.strftime("%d %b %Y")),
-                ("Due date", bill.due.strftime("%d %b %Y")),
+                second_date,
                 ("Payment status", state),
             ]
         ):
@@ -226,7 +240,7 @@ def render(client, bill, as_of):
                 for i, line in enumerate(wrap(words, 212, 10)):
                     text(LEFT, end + 53 + i * 14, line)
             for offset, key, value in [
-                (33, "Invoice total" if sale else "Bill total", bill.total),
+                (33, total_label, bill.total),
                 (58, "Payment received" if sale else "Amount paid", bill.paid),
             ]:
                 text(302, end + offset, key, 10, REGULAR, MUTED)

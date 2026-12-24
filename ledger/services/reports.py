@@ -48,7 +48,9 @@ def for_period(client, start, end):
             opening[entry.credit] -= entry.amount
             continue
         entries.append(entry)
-        if entry.source == "Bill" and entry.debit == "expense":
+        if entry.debit == "expense" and (
+            entry.source == "Bill" or entry.source.endswith(" voucher")
+        ):
             expenses[entry.particulars] += entry.amount
         activity[entry.debit] += entry.amount
         activity[entry.credit] -= entry.amount

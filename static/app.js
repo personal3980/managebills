@@ -31,7 +31,7 @@ const titles = {
   recurring: ['Recurring payments', 'Upcoming dates projected from recurring payables.'],
   future: ['Future bills', 'Documents dated after today. Excluded from current balances.'],
   imports: ['Imports', 'Check progress, review bills and download errors.'],
-  chat: ['AI assistant', 'Ask questions about your workspace.'],
+  chat: ['AI assistant', 'Ask about your bills or record income and expenses.'],
   reports: ['Reports', 'Download statements and dated entries as PDF or CSV.'],
   billing: ['Plan & billing', 'Manage your plan and review payments.'],
 };
@@ -319,7 +319,10 @@ function displayDetails(b, data) {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-  paper.find('.business-role').text(sale ? 'Issued by' : 'Billed to');
+  const voucher = ['receipt_voucher', 'payment_voucher'].includes(b.source_type);
+  paper
+    .find('.business-role')
+    .text(voucher ? (sale ? 'Received by' : 'Paid by') : sale ? 'Issued by' : 'Billed to');
   paper
     .find('.paper-type')
     .text(
@@ -330,13 +333,15 @@ function displayDetails(b, data) {
           : 'Purchase bill',
     );
   paper.find('.paper-ref').text(b.number);
-  paper.find('.party-role').text(sale ? 'Bill to' : 'Supplier');
+  paper
+    .find('.party-role')
+    .text(voucher ? (sale ? 'Received from' : 'Paid to') : sale ? 'Bill to' : 'Supplier');
   paper.find('.party-name').text(b.party);
   paper
     .find('.status')
     .attr('class', 'status ' + b.status.toLowerCase())
     .text(b.status);
-  paper.find('.issued-date').text(dateLabel(b.issued));
+  paper.find('.issued-date').text(dateLabel(b.issued) + (voucher && b.issued_time ? ' · ' + b.issued_time : ''));
   paper.find('.due-date').text(dateLabel(b.due));
   paper.find('.charge-description').text(b.description || b.category);
   const tags = [b.description && b.category, b.recurring !== 'none' && b.recurring].filter(Boolean);
@@ -481,59 +486,6 @@ $('#change').on('submit', function (e) {
     .fail((xhr) => $('#details .error').text(xhr.responseJSON?.error || 'Could not update the bill.'))
     .always(() => save.prop('disabled', false));
 });
-let previous = '',
-  asking = false;
-function message(text, mine = false) {
-  const bubble = $('<div>').text(text);
-  $('#messages')
-    .append($('<div class="message">').toggleClass('me', mine).append(bubble))
-    .scrollTop(1e8);
-  return bubble;
-}
-function ask(question) {
-  if (!question.trim() || asking) return;
-  if (section !== 'chat') {
-    history.pushState({}, '', '?section=chat');
-    navigate('chat');
-    window.scrollTo(0, 0);
-  }
-  asking = true;
-  $('.chat-welcome').hide();
-  $('.ask button').prop('disabled', true);
-  message(question, true);
-  const waiting = message('Checking your records…');
-  post('/chat/', { question, previous })
-    .done((result) => {
-      previous = question;
-      waiting.text(result.answer);
-      if (result.evidence.length)
-        $('<small class="sources">').text('Supporting bills').appendTo(waiting);
-      result.evidence.forEach((b) => {
-        $('<a>')
-          .text(b.number + ' · ' + b.party + ' · PDF ↗')
-          .attr('href', '/bills/' + b.id + '/pdf/?as_of=' + b.as_of)
-          .appendTo(waiting);
-      });
-      $('#messages').scrollTop(1e8);
-    })
-    .fail((xhr) => waiting.text(xhr.responseJSON?.error || 'Could not get an answer.'))
-    .always(() => {
-      asking = false;
-      $('.ask button').prop('disabled', false);
-      $('#chat input').focus();
-    });
-}
-$('.suggest').on('click', function () {
-  ask($(this).text());
-});
-$('.ask').on('submit', function (e) {
-  e.preventDefault();
-  const field = $(this).find('input');
-  if (!asking) {
-    ask(field.val());
-    field.val('');
-  }
-});
 $(window).on('popstate', () => location.reload());
 function yearLabels() {
   $('#year option').each(function () {
@@ -569,18 +521,6 @@ if (workspace.expires) {
   };
   tick();
   setInterval(tick, 1000);
-}
-for (const entry of JSON.parse($('#thread').text())) {
-  $('.chat-welcome').hide();
-  message(entry.question, true);
-  const bubble = message(entry.answer);
-  entry.evidence.forEach((b) =>
-    $('<a>')
-      .text(b.number + ' · ' + b.party + ' · PDF ↗')
-      .attr('href', '/bills/' + b.id + '/pdf/?as_of=' + b.as_of)
-      .appendTo(bubble),
-  );
-  previous = entry.context;
 }
 navigate(params.get('section'));
 if (section === 'billing' && params.has('checkout')) {

@@ -18,6 +18,7 @@ urlpatterns = [
     path("billing/<int:pk>/", views.checkout_status),
     path("bills/<int:pk>/", views.details),
     path("chat/", views.chat),
+    path("chat/voice/", views.transcribe),
     path("samples/<str:kind>/", views.sample),
     path("bills/<int:pk>/pdf/", views.bill_pdf),
     path("bills/<int:pk>/update/", views.update),

@@ -23,12 +23,13 @@ GENERIC = set(
     """
     the a an and or is are was were be of in to from for as by on with during between
     through per about i we us me my our their they what which when how who much many do does
-    did have has had show list find get give booked recorded received sent pay owed money
+    did have has had show list find get give booked recorded receive received sent pay owed money
     still remain remaining total value values billed summary activity please period month
     end first last also individually each year right now until tell just only all amount
     amounts worth sum count largest biggest highest maximum max lowest smallest minimum min
     average avg mean grouped group every monthly yearly day party kind category date time
-    today next this previous current financial fiscal fy at since up coming upcoming
+    today yesterday next this previous current financial fiscal fy at since up coming upcoming
+    spent spending spend earned earning earnings earn
     scheduled projected expected open new opened resolved closed full fully issued settled
     paid payments payment receipts collections overdue past late due balance balances
     outstanding pending unpaid disputed dispute disputes payable payables receivable
@@ -46,7 +47,7 @@ def followup(question, previous):
     ):
         return question
     prior = re.sub(
-        FY + "|" + ISO + "|" + RELATIVE + "|" + MONTH_PATTERN + r"|\b\d{4}\b|\btoday\b",
+        "|".join([FY, ISO, RELATIVE, MONTH_PATTERN, r"\b(?:\d{4}|today|yesterday)\b"]),
         "",
         previous,
         flags=re.I,
@@ -83,6 +84,8 @@ def period(plan, question, fiscal):
         m = MONTHS[month[1]] if month else year[2]
         start = date(int(year[1]) if year else today.year, int(m or 1), 1)
         end = start + relativedelta(months=1 if m else 12, days=-1)
+    elif "yesterday" in q:
+        start = end = today - relativedelta(days=1)
     elif "today" in q:
         start = end = today
     else:
@@ -106,7 +109,7 @@ def number_in(question):
         value = explicit[1].rstrip(".")
         if value.lower() not in GENERIC:
             return value
-    match = re.search(r"(?i)\b[a-z]+[-/]\d[\w/-]*\b", question)
+    match = re.search(r"(?i)\b(?:(?:rcv|exp)-[0-9a-f]{12}|[a-z]+[-/]\d[\w/-]*)\b", question)
     if match:
         return match[0]
     bare = question.strip(" ?.!")
@@ -167,6 +170,8 @@ def constrain(plan, client, question, local):
             plan.party = options[0]
     residual = re.sub(FY + "|" + ISO + r"|\b\d{4}(?:-\d\d)?\b", " ", remaining)
     words = [w for w in re.findall(r"\w+", residual) if w not in GENERIC]
+    if local and words and plan.category in ("expense", "income") and not plan.terms:
+        plan.terms = " ".join(words)
     if (
         words
         and (

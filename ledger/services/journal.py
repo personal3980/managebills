@@ -58,6 +58,14 @@ def with_reversal(entry, day, clock, start, end):
         )
 
 
+def particulars(bill):
+    if bill.document.strategy != "assistant":
+        return bill.party.name
+    if bill.party.name in ("Unspecified payee", "Unspecified payer"):
+        return bill.description
+    return f"{bill.party.name} · {bill.description}"
+
+
 def postings(client, end, start=None):
     """Each bill, settlement and journal entry is independent, including many payments per bill."""
     bills = Bill.objects.filter(party__client=client, document__client=client, issued__lte=end)
@@ -72,12 +80,15 @@ def postings(client, end, start=None):
         bills = bills.filter(Q(issued__gte=start) | Q(voided_on__range=(start, end)))
         payments = payments.filter(Q(date__gte=start) | Q(reversed_on__range=(start, end)))
         adjustments = adjustments.filter(date__gte=start)
-    bills = bills.select_related("party").only(
+    bills = bills.select_related("party", "document").only(
+        "document__strategy",
+        "description",
         "issued",
         "issued_time",
         "voided_on",
         "voided_time",
         "kind",
+        "source_type",
         "number",
         "party__name",
         "category",
@@ -85,18 +96,23 @@ def postings(client, end, start=None):
     )
     for b in bills.order_by("pk").iterator(chunk_size=500):
         sale = b.kind == "receivable"
+        source = "Invoice" if sale else "Bill"
+        if b.source_type.endswith("_voucher"):
+            source = b.source_type.replace("_", " ").capitalize()
         entry = Entry(
             b.issued,
             b.issued_time,
-            "Invoice" if sale else "Bill",
+            source,
             b.number,
-            b.party.name,
+            particulars(b),
             "receivables" if sale else b.category,
             b.category if sale else "payables",
             b.total,
         )
         yield from with_reversal(entry, b.voided_on, b.voided_time, start, end)
-    payments = payments.select_related("bill__party").only(
+    payments = payments.select_related("bill__party", "bill__document").only(
+        "bill__document__strategy",
+        "bill__description",
         "date",
         "time",
         "reversed_on",
@@ -114,7 +130,7 @@ def postings(client, end, start=None):
             p.time,
             "Receipt" if sale else "Payment",
             b.number,
-            b.party.name,
+            particulars(b),
             "cash" if sale else "payables",
             "receivables" if sale else "cash",
             p.amount,

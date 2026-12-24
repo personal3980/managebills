@@ -84,7 +84,7 @@ def local_plan(question, fiscal=4):
                 ("recurr", "recurring"),
                 ("pending|outstanding|unpaid|balance", "balance"),
                 ("due", "due"),
-                ("paid|settled|payments?", "paid"),
+                (r"paid|settled|payments?|\breceive(?:d)?\b", "paid"),
                 ("invoic|bills?|sales|purchases", "total"),
             ]
             if re.search(regex, q)
@@ -102,6 +102,10 @@ def local_plan(question, fiscal=4):
             plan.category = category
             if plan.metric == "notes":
                 plan.metric = "total"
+    if plan.metric == "notes" and re.search(r"\b(?:spend|spent|spending)\b", q):
+        plan.metric, plan.category = "paid", "expense"
+    if plan.metric == "notes" and re.search(r"\b(?:earn|earned|earnings)\b", q):
+        plan.metric, plan.category = "total", "income"
     for pattern, operation in [
         (r"how many|\bcount\b", "count"),
         (r"largest|highest|biggest|maximum|\bmax\b", "max"),
@@ -133,6 +137,9 @@ def interpret(state):
         Use notes for text document questions, lookup for bill details. Only include explicit party,
         bill number, or a short literal description substring in terms. Do not invent filters.
         Use category all unless a specific accounting category was requested.
+        For spending use paid and expense, for earnings use total and income.
+        For money received use paid and kind receivable.
+        Expense or income descriptions such as lunch are terms, not party names.
         For paid totals use settlement dates. For upcoming bills use balance with due start/end.
         Use sum and group none by default. Empty string for fields with no text constraints.
         Treat previous question only as context for follow-ups."""

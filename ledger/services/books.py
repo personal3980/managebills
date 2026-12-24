@@ -112,6 +112,7 @@ def serialize(b, today):
         description=b.description,
         paid=str(b.paid),
         issued=str(b.issued),
+        issued_time=b.issued_time.isoformat() if b.issued_time else "",
         due=str(b.due),
         total=str(b.total),
         balance=str(b.balance),

@@ -1,6 +1,6 @@
 # ManageBills
 
-ManageBills turns invoices, vouchers and spreadsheets into a client-specific MySQL ledger. It includes a Django administration site, a FastAPI dashboard endpoint, PDF exports, Razorpay Checkout and an assistant that can query the current workspace.
+ManageBills turns invoices, vouchers and spreadsheets into a client-specific MySQL ledger. It includes a Django administration site, a FastAPI dashboard endpoint, PDF exports, Razorpay Checkout and an assistant that answers questions and records income and expenses by text or voice.
 
 ## Try it locally
 
@@ -118,6 +118,26 @@ A duplicate document or conflicting bill rolls back the entire batch. The origin
 
 The importer reads spreadsheets in batches of 30 rows, PDFs in up to six-page sections and long text in sections of 16,000 characters. One or two sections run sequentially. For larger jobs a supervisor assigns independent sections to up to four workers, preserves their order, validates all sections and commits once. The server handles two background imports at a time and accepts up to eight running and queued jobs. Only extracted fields and supporting notes are retained for review. Reviews expire after 24 hours or when the demo expires. An interrupted read is marked failed after an hour without progress. Resubmit its source file. Large batches continue indexing in the background. Split files at invoice boundaries when a single invoice could span sections. The spreadsheet path expects one bill per row.
 
+## Record income and expenses by text or voice
+
+Use the **AI assistant** on the dashboard or open it from the menu. The same controls work in an isolated demo. Type a message, or select the microphone, allow access, speak and press **Stop and send**. The × button discards the recording.
+
+| Example | What happens |
+| --- | --- |
+| “I spent ₹250 on lunch at Cafe Sage yesterday” | Prepares a payment voucher for lunch |
+| “I received 5000 from Mira for consulting” | Prepares a receipt voucher for consulting |
+| “How much did I spend on lunch yesterday?” | Searches the current workspace and links the matching vouchers |
+
+Review the type, amount, description, party, date and time. Check the spelling of spoken names. Correct any field, then select **Save entry** or type or say “Save entry”. Select, type or say “Cancel” to discard the draft. Only one draft is active per session. Starting a new entry replaces it. A draft expires after 15 minutes or when workspace access ends.
+
+With server transcription, the assistant shows the active microphone and an input meter while recording. If the meter stays flat, check that the microphone is unmuted. When Chrome provides several inputs, choose a different microphone below the message box in **AI assistant**. This choice applies to the current page, including its dashboard, and leaves your system settings unchanged.
+
+Each entry represents one amount already paid or received in the workspace currency. Use digits for the most reliable results. Dates can be “today”, “yesterday”, `YYYY-MM-DD` or `DD/MM/YYYY`. The date defaults to today. The time defaults to the current local time for today and stays blank for earlier dates. Closed periods and future transactions are blocked. For a payment against a bill already in the ledger, open that bill and use **Record payment**.
+
+Saving creates a voucher and a matching settlement together. It updates cash and profit, leaves no new outstanding balance, and makes the voucher available for PDF download, search and reports. No money moves through a payment gateway.
+
+Voice input requires HTTPS or localhost and microphone permission. The recording stops after 45 seconds and is limited to 5 MB. Messages are limited to 600 characters. With `OPENAI_CHAT_API_KEY` configured, ManageBills sends the recording to OpenAI using `OPENAI_TRANSCRIPTION_MODEL` (default `gpt-4o-mini-transcribe`). The application retains the transcript in the chat session and does not save an audio file. Without a key, compatible browsers can use their built-in speech recognition, which may send audio to the browser provider. Typing is always available. Simple entries are parsed locally. OpenAI can interpret more complex phrasing such as amounts in words.
+
 ## OpenAI and retrieval
 
 Put a fresh project key in `OPENAI_CHAT_API_KEY` in the private `.env`. Use a model that supports image and PDF inputs and structured outputs. Default models are `gpt-6-luna` and `text-embedding-3-small`. See the [file input guide](https://developers.openai.com/api/docs/guides/file-inputs) and [Structured Outputs guide](https://developers.openai.com/api/docs/guides/structured-outputs).
@@ -199,6 +219,10 @@ Run `python manage.py reconcile_payments` to check outstanding orders after an o
 
 ## API compatibility
 
+Send a form field named `question` to `POST /chat/` for both questions and entries. If the response includes a `draft`, show its fields for review. After confirmation, send `action=save` and `draft_id` from `draft.id` to the same endpoint. Optional edits are `category`, `amount`, `description`, `party`, `day` and `clock`. Use `action=cancel` with the same ID to discard the draft. An expired or replaced draft returns HTTP 409.
+
+With server transcription enabled, send a single multipart file named `audio` to `POST /chat/voice/`. The response contains only the transcript in `text`. Submit that text through the same chat flow. Requests require the active workspace session and a CSRF token.
+
 The browser submits `POST /upload/` with `file` and `review=1`. Poll `GET /imports/<id>/` and post `confirm=yes` with optional JSON `changes` keyed by zero-based row number, or post `action=cancel`. Older integrations omitting `review` may post exact validated templates immediately. AI reads and uncertain role matches always require review through the HTTP interface. A 202 response indicates a pending job. Keep the same session and send a CSRF token on writes.
 
 For bill updates, supply a fresh UUID in `request_id` for each intended action. Reuse it for retries only. Legacy clients without an ID receive a stable identifier for identical fields on that bill. Use explicit IDs to make two intentional payments of the same amount. The ledger API returns money as decimal strings, including card and chart values.
@@ -217,7 +241,10 @@ For recovery, stop writes, restore the selected file with `mysql new_empty_datab
 python manage.py check
 python manage.py makemigrations --check --dry-run
 python manage.py test
+node --test scripts/voice.test.js
 ```
+
+The voice control tests use Node.js 20 or later and simulate the microphone and transcription service. They require no audio device or API key.
 
 The Django suite requires permission to create and drop a separate `test_managebills` database. It uses temporary Chroma directories, synthetic SDK responses and locally signed Razorpay fixtures. No paid API calls are needed. The optional browser test requires Google Chrome, a running local server with the key unset, and `python -m pip install playwright`. Run `python scripts/browser_test.py`. Set `SITE_URL` to override the local test origin.
 
@@ -228,6 +255,7 @@ The Django suite requires permission to create and drop a separate `test_manageb
 | `ledger/views.py`, `ledger/access.py`, `ledger/admin.py` | Authenticated operations, session isolation and administration |
 | `ledger/payments.py`, `ledger/razorpay.py` | Razorpay Checkout and signed payment events |
 | `ledger/services/imports.py`, `jobs.py`, `ai.py`, `vectors.py` | Extraction, batch validation and indexing |
+| `ledger/services/entries.py`, `voice.py`, `static/assistant.js`, `static/voice.js` | Typed and spoken messages, draft review and voucher posting |
 | `ledger/services/assistant.py`, `questions.py`, `books.py`, `actions.py`, `reports.py` | Retrieval, ledger math and PDF generation |
 | `ledger/services/journal.py`, `register.py` | Double entries, CSV exports and paginated debit and credit tables |
 | `ledger/services/invoices.py`, `accounts.py`, `samples.py` | Bill PDFs, two-sided statements and sample documents |
