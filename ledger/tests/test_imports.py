@@ -21,6 +21,7 @@ def upload(name, data):
 
 @patch("ledger.services.vectors.sync", return_value=True)
 class ImportTests(LedgerCase):
+    @override_settings(SHOW_SAMPLE_FILES=True)
     def test_all_sample_downloads(self, sync):
         self.client.force_login(self.user)
         for ext, count in [("csv", 3), ("txt", 1), ("pdf", 1)]:

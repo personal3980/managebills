@@ -109,6 +109,15 @@ class AssistantEntryTests(LedgerCase):
         lookup = self.client.post("/chat/", {"question": f"Show {bill.number}"})
         self.assertEqual(lookup.json()["evidence"][0]["id"], bill.pk)
 
+    def test_widest_generated_voucher_reference_stays_on_one_line(self):
+        with patch("ledger.services.entries.uuid4") as new_id:
+            new_id.return_value.hex = "a" * 32
+            self.save(self.draft("Received ₹5000 from Meera for consulting"))
+        year = self.today.year - int(self.today.month < self.team.fiscal_month)
+        pdf = self.client.get(f"/reports/{year}/journal/")
+        text = PdfReader(BytesIO(pdf.content)).pages[0].extract_text()
+        self.assertEqual(text.count("RCV-AAAAAAAAAAAA"), 2)
+
     def test_settled_entries_across_all_report_downloads(self):
         self.save(self.draft("Spent ₹250 on lunch"), clock="00:00")
         self.save(self.draft("Received ₹5000 from Meera for consulting"), clock="00:00")

@@ -92,7 +92,11 @@ class SignupTests(TestCase):
         call_command("seed_test_plans", stdout=StringIO())
         self.assertEqual(Plan.objects.count(), 3)
         self.assertEqual(Plan.objects.get(name="Starter (Test)").price, 123)
-        self.assertEqual(payments.offered_plans().count(), 2)
+        self.assertFalse(payments.offered_plans().exists())
+        self.assertEqual(payments.offered_plans(demo=True).count(), 2)
+        self.assertNotContains(self.client.get("/signup/"), "Business (Test)")
+        with override_settings(RAZORPAY_KEY_ID="rzp_test_fixture", RAZORPAY_KEY_SECRET="fixture"):
+            self.assertEqual(payments.offered_plans().count(), 2)
         with override_settings(RAZORPAY_KEY_ID="rzp_live_fixture", RAZORPAY_KEY_SECRET="fixture"):
             self.assertFalse(payments.offered_plans().exists())
             self.client.post("/signup/", FORM)

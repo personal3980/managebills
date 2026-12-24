@@ -2,7 +2,70 @@
 
 ManageBills turns invoices, vouchers and spreadsheets into a client-specific MySQL ledger. It includes a Django administration site, a FastAPI dashboard endpoint, PDF exports, Razorpay Checkout and an assistant that answers questions and records income and expenses by text or voice.
 
-## Try it locally
+## Start ManageBills
+
+Start Docker Desktop in Linux container mode, or Docker Engine with a recent Docker Compose plugin. Run one command from the project folder. You do not need Python or MySQL on the host.
+
+| Where | Command |
+| --- | --- |
+| macOS or Ubuntu, local access | `./start.sh` |
+| Windows PowerShell or Command Prompt | `.\start.bat` |
+| EC2 Ubuntu, access by public address | `./start.sh YOUR_EC2_PUBLIC_IP` |
+
+**Moving an existing database?** Put its verified SQL backup in `var/docker-seed/mysql/initial.sql` **before the first launch**. Skip this for a new installation. The SQL backup is private and is excluded from the repository.
+
+Both launchers create a missing `.env` from [example.env](example.env) with a random Django key and separate random MySQL passwords. They preserve existing settings, build the images, start MySQL and the web service, wait for health checks, then print the address and test plan count. Keep the generated `.env` with its database. Add your OpenAI or Razorpay credentials there when needed. Run the same launcher again after updates. If the executable bit was lost during transfer, use `sh start.sh`.
+
+Open [ManageBills locally](http://127.0.0.1:8000/) or use the printed URL. On EC2, run `./start.sh YOUR_EC2_PUBLIC_IP` with the instance's IPv4 address or DNS name, without a protocol or port. Open `http://YOUR_EC2_PUBLIC_IP/`. Either launcher publishes host port 80 to container port 8000 when given a public host. This overrides the local `WEB_PORT` value and adds the supplied host to Django's allowed hosts. Use the same argument for subsequent deployments.
+
+Make sure port 80 is free. Remove any old Compose override that publishes port 8000. If you set `DOCKER_SITE_URL`, check that it matches your public URL. For testing, allow inbound HTTP on TCP 80 from your IP in the EC2 security group. Keep TCP 8000 and MySQL private. Use HTTPS before entering credentials or financial data over a public network.
+
+Use **Explore live demo** without an account. For a new installation, create your first administrator with `docker compose exec web python manage.py createsuperuser`. No default users or passwords are seeded.
+
+### Choose the initial data before the first start
+
+- **Existing local installation** — Finish pending imports and stop the native web server. Leave its MySQL server running. In the configured host Python environment, run `.venv/bin/python manage.py prepare_docker_seed` once. This uses the existing backup tool and a temporary restore to verify the snapshot. It leaves the source database in place. Skip this command if `var/docker-seed/mysql/initial.sql` already exists.
+- **Existing verified backup** — Place a trusted ManageBills SQL backup at `var/docker-seed/mysql/initial.sql` with read access for the container's MySQL user. Protect the parent `var/docker-seed` directory with mode `0700`. The seed contains private account and business data. It is excluded from Git and the application image.
+- **Fresh installation** — Leave the seed file absent. Django creates the schema and three test plans. The startup check counts existing test plans without replacing edited or deleted plans. To check again, run `docker compose exec web python manage.py bootstrap_books --status`.
+
+The MySQL entrypoint reads the snapshot **only when the MySQL volume is first initialized**. The export excludes signed-in sessions, temporary demo workspaces and unfinished import jobs. Sign in again after moving. The app rebuilds search indexes from imported records. Later starts apply pending Django migrations and preserve edits, including removed plans. The original database and the Docker copy are independent.
+
+### Docker Compose details
+
+The images include MySQL 8.4, Python 3.12, the pinned Python packages, MySQL client tools and PDF fonts. Django, FastAPI and embedded Chroma run in a single web process. With a configured `.env`, the equivalent local startup commands are
+
+```sh
+docker compose up -d --build --wait
+docker compose ps
+```
+
+| Service | Host on this computer | Container | Host port setting |
+| --- | --- | --- | --- |
+| [ManageBills](http://127.0.0.1:8000/) | `127.0.0.1:8000` | `web:8000` | `WEB_PORT` |
+| ManageBills on EC2 | `0.0.0.0:80` | `web:8000` | Public host argument |
+| MySQL | `127.0.0.1:3307` | `mysql:3306` | `MYSQL_HOST_PORT` |
+
+The web container connects to `mysql:3306` as `managebills` using `MYSQL_PASSWORD`. Host connection settings stay available to the native installation on port 3306. The Docker root password defaults to `MYSQL_PASSWORD` when no override is set. Changing database credentials in `.env` after initialization does not change existing MySQL accounts.
+
+```sh
+docker compose stop                      # Stop both services
+docker compose start --wait              # Restart existing containers
+docker compose up -d --build --wait       # Apply code or configuration changes
+docker compose logs --tail 50 web         # Inspect startup
+docker compose exec web python manage.py test --noinput
+```
+
+Named volumes `mysql_data`, `chroma_data` and `backups` survive `stop` and `docker compose down`. Use `up` after `down`. **Avoid `docker compose down -v` and volume pruning** when keeping your data. Keep the same Compose project name to reuse those volumes. If the initial import fails, the MySQL health check blocks startup. Inspect `docker compose logs mysql` locally and preserve the volume before attempting recovery.
+
+For a verified backup outside Docker, run the following. Store another protected copy off the machine. The initial seed never updates itself.
+
+```sh
+docker compose exec web python manage.py backup_books
+mkdir -p -m 700 var/backups
+docker compose cp web:/app/var/backups/. var/backups/
+```
+
+## Run without Docker
 
 On a configured checkout, run the following from the project root.
 
@@ -10,6 +73,8 @@ On a configured checkout, run the following from the project root.
 source .venv/bin/activate
 python -m uvicorn config.asgi:app --host 127.0.0.1 --port 8000
 ```
+
+## Try the app
 
 Open [ManageBills](http://127.0.0.1:8000/). Select **Explore live demo** for an isolated 30-minute workspace with 60 sample bills. No account is required. Use two independent browser profiles to try separate demos. Tabs in one profile share a session.
 
@@ -20,7 +85,7 @@ Open [ManageBills](http://127.0.0.1:8000/). Select **Explore live demo** for an 
 
 The five samples cover ten distinct bills. The PDF sales invoice creates an open receivable. The PDF payment voucher posts an expense and its settlement. The text voucher creates an unpaid expense. The CSV and Excel registers include partial payments, open disputes, recurring bills and an asset purchase. Sample amounts use the workspace currency. Each sample uses fixed bill references to prevent duplicate posting.
 
-**Importing samples in a signed-in account changes its books.** Downloads and selection alone do not post anything. Use the demo for practice.
+The 60 example bills are created once per guest workspace. Signed-in clients start with empty books. Only demos show sample files by default. Set `SHOW_SAMPLE_FILES=1` on a test installation to enable downloads for signed-in users too. **Confirming a sample import in a signed-in account changes its books.**
 
 The demo cannot make purchases or sign in to admin. Use fictional documents. Access closes at the original deadline even if the visitor keeps using the site. The server checks every 10 seconds for expired clients, sessions, related MySQL records and Chroma collections. A disconnected server performs cleanup on its next startup. Physical deletion can lag during outages. Failed Chroma deletions retain only a random namespace in the retry table. Local cleanup does not control retention at third-party processors or in backups.
 
@@ -68,7 +133,7 @@ Select **Sign up & purchase** at the top right of the [sign-in page](http://127.
 
 Select an active plan to pay once through Razorpay. The plan currency is separate from the currency used for bills. If confirmation is delayed, use **Check payment status**. Retrying the same plan and price reuses its existing order. Selecting a different plan replaces the previous checkout in ManageBills. A payment awaiting capture blocks a second purchase.
 
-After migrating, run `python manage.py seed_test_plans` to create Starter (INR 499), Professional (INR 999) and Business (INR 1,999). The command leaves existing plans unchanged. All three are marked **Test only**. They are visible before Razorpay is configured and can be purchased with Razorpay test credentials. Live checkout excludes these plans. Create regular plans in **Admin → Plans** for live sales. The sample plans have different prices and use the same application features.
+Docker seeds Starter (INR 499), Professional (INR 999) and Business (INR 1,999) on a fresh install. To add missing examples manually, run `python manage.py seed_test_plans`. Existing plans remain unchanged. All three are marked **Test only**. Guests can preview them in the demo with payments disabled. Signed-in customers see these plans and sandbox payments only with a configured Razorpay test key pair. Live and unconfigured checkouts hide them. Create regular plans in **Admin → Plans** for live sales.
 
 Admin can filter clients by **Requires purchase**. Existing clients and accounts created directly by admin keep their original access rules. Manual deactivation always blocks workspace access. Demo records stay separate from new accounts.
 

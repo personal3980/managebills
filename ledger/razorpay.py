@@ -19,7 +19,7 @@ def configured():
 
 
 def test_mode():
-    return settings.RAZORPAY_KEY_ID.startswith("rzp_test_")
+    return configured() and settings.RAZORPAY_KEY_ID.startswith("rzp_test_")
 
 
 def request(method, path, **kwargs):

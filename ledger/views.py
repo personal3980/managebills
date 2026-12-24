@@ -75,17 +75,18 @@ def home(request):
         "workspace.html",
         {
             "client": client,
-            "samples": samples.FILES,
+            "samples": samples.FILES if client.demo_until or settings.SHOW_SAMPLE_FILES else (),
             "expires": int(client.demo_until.timestamp()) if client.demo_until else "",
             "years": years,
             "messages": messages,
             "draft": active_draft(thread, client),
             "current_year": year,
             "exports": reports.EXPORTS,
-            "plans": offered_plans(),
+            "plans": offered_plans(demo=bool(client.demo_until)),
             "checkout_enabled": razorpay.configured(),
             "test_mode": razorpay.test_mode(),
-            "payments": client.payment_set.select_related("plan")
+            "payments": client.payment_set.filter(test_mode=razorpay.test_mode())
+            .select_related("plan")
             .prefetch_related("paymentevent_set")
             .order_by("-created"),
             "ai_enabled": bool(settings.OPENAI_CHAT_API_KEY),
@@ -231,6 +232,8 @@ def download(data, filename, mime="application/pdf"):
 
 @workspace
 def sample(request, client, kind):
+    if not (client.demo_until or settings.SHOW_SAMPLE_FILES):
+        raise Http404
     if kind == "csv":
         return download(demo.sample(client, kind), "bills.csv", "text/csv")
     if kind == "txt":
@@ -366,6 +369,7 @@ def checkout_status(request, pk):
         client__owner=request.user,
         client__active=True,
         client__demo_until__isnull=True,
+        test_mode=razorpay.test_mode(),
         pk=pk,
     )
     return JsonResponse({"status": purchase.status})

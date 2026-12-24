@@ -20,9 +20,11 @@ from .models import Client, Payment, PaymentEvent, Plan
 CURRENCIES = {"INR", "USD", "EUR", "GBP", "CAD", "AUD", "SGD", "NZD", "AED"}
 
 
-def offered_plans():
+def offered_plans(*, demo=False):
     plans = Plan.objects.filter(active=True, currency__in=CURRENCIES, price__gt=0)
-    if settings.RAZORPAY_KEY_ID and not razorpay.test_mode():
+    if demo:
+        plans = plans.filter(test_only=True)
+    elif not razorpay.test_mode():
         plans = plans.filter(test_only=False)
     return plans.order_by("price", "pk")
 

@@ -1,0 +1,17 @@
+# Allow only runtime sources. Keep .env, local databases, uploads and backups out of the build.
+**
+!requirements.txt
+!manage.py
+!config/
+!config/**
+!ledger/
+!ledger/**
+!static/
+!static/**
+!templates/
+!templates/**
+!docker/
+!docker/start.sh
+**/__pycache__/
+**/*.pyc
+**/.DS_Store

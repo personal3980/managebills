@@ -66,6 +66,21 @@ class CheckoutTests(LedgerCase):
             HTTP_X_RAZORPAY_SIGNATURE=signature(data, "webhook-secret"),
         )
 
+    def test_sandbox_history_and_assigned_test_plan_are_hidden_outside_test_mode(self):
+        self.plan.test_only = True
+        self.plan.name = "Private sandbox plan"
+        self.plan.save()
+        self.team.plan = self.plan
+        self.team.save()
+        self.assertContains(self.client.get("/"), self.plan.name)
+        for key in ("", "rzp_live_fixture"):
+            with self.settings(RAZORPAY_KEY_ID=key):
+                response = self.client.get("/")
+                self.assertNotContains(response, self.plan.name)
+                self.assertFalse(response.context["payments"].exists())
+                self.assertEqual(self.client.get(f"/billing/{self.payment.pk}/").status_code, 404)
+                self.assertEqual(self.client.get(self.pay_url).status_code, 404)
+
     @patch("ledger.razorpay.httpx.request")
     def test_checkout_uses_database_price_and_sends_only_public_key(self, request):
         self.payment.delete()

@@ -27,7 +27,8 @@ def paginate(entries):
     """Measure long references and memos before placing a whole entry on a page."""
     pages, rows, top = [], [], ROW_TOP
     for e in entries:
-        reference = wrap(" ".join(e.reference.split()), 101, 9.5, BOLD)
+        # The 119 pt column fits a full voucher ID with a 9 pt gap before the memo.
+        reference = wrap(" ".join(e.reference.split()), 110, 9.5, BOLD)
         party = wrap(" ".join(e.particulars.split()), 142, 9.5)
         height = max(2, len(reference) + 1, len(party)) * 12 + 12
         if top + height > ROW_BOTTOM and rows:

@@ -72,6 +72,7 @@ class StatementTests(LedgerCase):
 
 @patch("django.utils.timezone.localdate", return_value=date(2026, 12, 19))
 @patch("ledger.services.vectors.sync", return_value=True)
+@override_settings(SHOW_SAMPLE_FILES=True)
 class SampleTests(LedgerCase):
     def upload_samples(self, team):
         for kind, filename, _, _ in samples.FILES:

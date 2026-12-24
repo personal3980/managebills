@@ -68,9 +68,11 @@ def export(directory):
             defaults,
             "--single-transaction",
             "--no-tablespaces",
-            "--set-gtid-purged=OFF",
             "--hex-blob",
         ]
+        # Debian's default MySQL client ships MariaDB's compatible dump utility.
+        if b"MariaDB" not in subprocess.check_output(["mysqldump", "--version"]):
+            dump.append("--set-gtid-purged=OFF")
         sql = Path(tmp) / "verified.sql"
         with scratch() as copy:
             # Keep session schema, but never copy signed-in sessions or guest conversations.

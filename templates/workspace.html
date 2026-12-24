@@ -43,7 +43,7 @@
     <main class="content">
       <div class="title"><div><h1 class="current">Dashboard</h1><p id="subtitle"></p></div>
         <div class="actions">
-          <button class="secondary samples" data-open="upload"><i data-lucide="download"></i>Sample files</button>
+          {% if samples %}<button class="secondary samples" data-open="upload"><i data-lucide="download"></i>Sample files</button>{% endif %}
           <button class="primary" data-open="upload"><i data-lucide="upload"></i> Upload bills</button>
         </div>
       </div>
@@ -140,7 +140,7 @@
         <p>Statement PDFs include a summary followed by individual entries. CSV files contain the entries only. Times appear when recorded.</p>
       </section>
       <section id="billing" class="panel tools" hidden>
-        <h2>Current plan · {% if expires %}Demo{% else %}{{ client.plan|default:"Unassigned" }}{% endif %}</h2>
+        <h2>Current plan · {% if expires %}Demo{% elif client.plan.test_only and not test_mode %}Unassigned{% else %}{{ client.plan|default:"Unassigned" }}{% endif %}</h2>
         {% if expires %}<p>Payments are disabled in the demo. Your data expires after 30 minutes.</p>
         {% elif not checkout_enabled %}<p>Checkout is currently unavailable.</p>
         {% elif test_mode %}<p>Razorpay test mode · No real money will be charged.</p>
@@ -167,6 +167,7 @@
     <p class="error" role="alert"></p>
     <button class="primary full">Import file</button>
   </form>
+  {% if samples %}
   <h3>Sample documents</h3>
   <div class="downloads">
     {% for kind, name, title, detail in samples %}
@@ -181,7 +182,8 @@
     {% endfor %}
   </div>
   {% if not expires %}<p class="sample-note">Importing a sample adds it to your live books. Use the demo for practice.</p>{% endif %}
-  <small>{% if ai_enabled %}Extraction and search use OpenAI.{% else %}Local mode supports these templates and text notes. Enable OpenAI for scans and free-form bills.{% endif %} {% if expires %}Demo data expires in 30 minutes. Use fictional data only.{% endif %}</small>
+  {% endif %}
+  <small>{% if ai_enabled %}Extraction and search use OpenAI.{% else %}Local mode supports structured files and text notes. Enable OpenAI for scans and free-form bills.{% endif %} {% if expires %}Demo data expires in 30 minutes. Use fictional data only.{% endif %}</small>
 </dialog>
 <dialog id="review">
   <div class="row"><h2>Review import</h2><button class="icon close" aria-label="Close review"><i data-lucide="x"></i></button></div>

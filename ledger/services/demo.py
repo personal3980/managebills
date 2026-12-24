@@ -25,7 +25,7 @@ PARTIES = [
 ]
 
 
-def seed(client):
+def example_records(client):
     today = timezone.localdate()
     records = []
     for month in range(6):
@@ -60,10 +60,18 @@ def seed(client):
                     description="Studio services" if not outgoing else "Office supplies",
                 )
             )
-    document = Document.objects.create(
-        client=client, name="Example bills", digest="demo", strategy="seed"
+    return records
+
+
+@transaction.atomic
+def seed(client):
+    if client.owner_id or not client.demo_until or not client.available:
+        raise ValueError("Example bills require an active guest demo.")
+    document, created = Document.objects.get_or_create(
+        client=client, digest="demo", defaults={"name": "Example bills", "strategy": "seed"}
     )
-    store_records(document, records)
+    if created:
+        store_records(document, example_records(client))
 
 
 @transaction.atomic

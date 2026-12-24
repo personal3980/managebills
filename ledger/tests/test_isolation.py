@@ -17,6 +17,22 @@ from .base import LedgerCase
 
 
 class IsolationTests(LedgerCase):
+    @override_settings(SHOW_SAMPLE_FILES=False)
+    def test_seed_is_idempotent_and_restricted_to_active_guests(self):
+        guest = demo.create_demo()
+        demo.seed(guest)
+        self.assertEqual(Bill.objects.filter(document__client=guest).count(), 60)
+        self.assertEqual(guest.document_set.count(), 1)
+        guest.demo_until = timezone.now() - timedelta(seconds=1)
+        guest.save()
+        for client in (self.team, self.other, guest):
+            with self.assertRaises(ValueError):
+                demo.seed(client)
+        self.client.force_login(self.user)
+        self.assertFalse(Bill.objects.filter(document__client=self.team).exists())
+        self.assertNotContains(self.client.get("/"), "Sample files")
+        self.assertEqual(self.client.get("/samples/csv/").status_code, 404)
+
     def test_bill_pdf_and_write_require_ownership(self):
         bill = self.bill()
         stranger = get_user_model().objects.create_user("stranger")
@@ -92,13 +108,13 @@ class ApiTests(TransactionTestCase):
         self.assertEqual(api.get("/api/ledger/").status_code, 403)
         owner = get_user_model().objects.create_user("active")
         team = Client.objects.create(owner=owner, name="Active")
-        other = Client.objects.create(name="Other")
-        demo.seed(other)
+        other = demo.create_demo()
         self.client.force_login(owner)
         cookie = settings.SESSION_COOKIE_NAME
         api.cookies.set(cookie, self.client.cookies[cookie].value)
         self.assertEqual(api.get("/api/ledger/", params={"client": other.pk}).json()["total"], 0)
-        demo.seed(team)
+        document = Document.objects.create(client=team, name="Pagination fixture", digest="fixture")
+        imports.store_records(document, demo.example_records(team))
         result = api.get("/api/ledger/", params={"sort": "total", "desc": False, "page": 2}).json()
         self.assertEqual(result["total"], 60)
         self.assertEqual(len(result["rows"]), 8)
