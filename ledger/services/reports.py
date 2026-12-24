@@ -14,14 +14,14 @@ TITLES = {
     "balance": "Balance sheet",
 }
 EXPORTS = {
-    "trading": (TITLES["trading"], "file-chart-column", "Sales, purchases and stock movements"),
-    "profit": (TITLES["profit"], "chart-no-axes-combined", "Gross result, income and expenses"),
-    "balance": (TITLES["balance"], "scale", "Opening balances, movements and closing position"),
     "journal": (
         "Debit and credit register",
         "book-open",
         "Every transaction with both accounts side by side",
     ),
+    "trading": (TITLES["trading"], "file-chart-column", "Sales, purchases and stock movements"),
+    "profit": (TITLES["profit"], "chart-no-axes-combined", "Gross result, income and expenses"),
+    "balance": (TITLES["balance"], "scale", "Opening balances, movements and closing position"),
 }
 
 
