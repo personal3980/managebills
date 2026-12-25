@@ -1,4 +1,9 @@
 {% extends "base.html" %}
+{% load static %}
+{% block page_assets %}
+  <link rel="stylesheet" href="{% static 'tables.css' %}">
+  <script defer src="{% static 'tables.js' %}"></script>
+{% endblock %}
 {% block title %}Dashboard · ManageBills{% endblock %}
 {% block body %}
 <div id="workspace" data-transcribe="{{ ai_enabled|yesno:'server,browser' }}" data-currency="{{ client.currency }}" data-expires="{{ expires }}" data-fiscal="{{ client.fiscal_month }}">
@@ -82,7 +87,7 @@
             <div class="control"><i data-lucide="search"></i><input id="search" type="search" maxlength="160" aria-label="Search bills" placeholder="Search bills…"></div>
             <select id="filter" aria-label="Filter by status"><option value="">All statuses</option><option value="open">Open</option><option value="paid">Paid</option><option value="overdue">Overdue</option></select>
           </div>
-          <div class="scroll"><table><thead><tr></tr></thead><tbody></tbody></table></div>
+          <div class="scroll"><table aria-labelledby="table-name"><thead><tr></tr></thead><tbody></tbody></table></div>
           <div class="empty" hidden>No matching bills. Try another search or upload a file.</div>
           <div class="paging"><span id="summary"></span><button id="prev" class="secondary" aria-label="Previous page"><i data-lucide="chevron-left"></i></button><span id="page"></span><button id="next" class="secondary" aria-label="Next page"><i data-lucide="chevron-right"></i></button></div>
         </section>

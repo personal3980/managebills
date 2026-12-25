@@ -12,20 +12,58 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     browser = p.chromium.launch(channel="chrome")
     errors = []
 
-    def visit():
-        tab = browser.new_page(viewport={"width": 1366, "height": 910})
+    desktop = {"width": 1366, "height": 910}
+    phone = {"width": 360, "height": 800}
+
+    def visit(viewport=desktop):
+        tab = browser.new_page(viewport=viewport)
         tab.set_default_timeout(15000)
         tab.on("pageerror", lambda err: errors.append(err))
         tab.goto(origin + "/")
+        if viewport == phone:
+            expect(tab.locator(".demo-hint")).to_be_visible()
+            tab.evaluate("document.fonts.ready")
+            brand = tab.locator(".signin-bar .brand").bounding_box()
+            signup = tab.locator(".signup-link").bounding_box()
+            assert brand["x"] + brand["width"] <= signup["x"]
+            assert abs(brand["y"] - signup["y"]) < 10
+            terms = tab.locator(".terms-note").bounding_box()
+            submit = tab.locator(".signin .primary").bounding_box()
+            assert terms["y"] + terms["height"] + 10 <= submit["y"]
+            expect(tab.locator(".demo-hint")).to_be_in_viewport(ratio=1)
+            assert tab.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         tab.get_by_text("Explore live demo").click()
         expect(tab.locator("tbody tr")).to_have_count(8)
         return tab
 
-    tab = visit()
+    def check_mobile_table(tab, width=360):
+        tab.set_viewport_size({"width": width, "height": 800})
+        table = tab.locator("#ledger table")
+        expect(table.locator("thead .folded").first).to_be_attached()
+        expect(table.locator("th.amount")).to_be_visible()
+        expect(table.locator("th:last-child")).to_be_visible()
+        assert table.evaluate("""t => {
+            const panel = t.parentElement;
+            return panel.scrollWidth <= panel.clientWidth + 1 &&
+                [...t.tBodies[0].rows].every(row => {
+                    const button = row.lastElementChild.querySelector('button');
+                    const box = button.getBoundingClientRect();
+                    return box.width > 0 && box.right <= window.innerWidth;
+                });
+        }""")
+
+    tab = visit(phone)
+    check_mobile_table(tab)
+    tab.locator("tbody tr:first-child td:last-child button").click()
+    expect(tab.locator("#details")).to_be_visible()
+    tab.locator("#details .close").click()
     tab.locator("#next").click()
     expect(tab.locator("#page")).to_have_text("2 / 8")
     tab.get_by_role("button", name="Party").click()
     expect(tab.locator("#page")).to_have_text("1 / 8")
+    check_mobile_table(tab, 320)
+    tab.set_viewport_size(desktop)
+    expect(tab.locator("#ledger thead th:visible")).to_have_count(7)
     for ext in ["csv", "txt", "pdf", "voucher", "xlsx"]:
         tab.get_by_text("Upload bills", exact=True).first.click()
         with tab.expect_download() as d:
@@ -122,10 +160,16 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
                         assert file.path().read_bytes().startswith(b"%PDF")
         elif section == "imports":
             expect(tab.locator("#jobs article")).to_have_count(5)
-        elif section == "future":
-            expect(tab.locator(".empty")).to_be_visible()
         elif section != "billing":
-            expect(tab.locator("tbody tr").first).to_be_visible()
+            if section == "future":
+                expect(tab.locator(".empty")).to_be_visible()
+            else:
+                expect(tab.locator("tbody tr").first).to_be_visible()
+            check_mobile_table(tab)
+            if section in ("due", "recurring"):
+                expect(tab.locator("td.amount small").first).to_be_visible()
+            tab.set_viewport_size(desktop)
+            expect(tab.locator("#ledger thead th:visible")).to_have_count(7)
         print(section, "OK")
     other.set_viewport_size({"width": 390, "height": 844})
     other.wait_for_timeout(400)

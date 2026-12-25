@@ -1,0 +1,193 @@
+.party-text {
+  display: inline-block;
+  vertical-align: middle;
+}
+#ledger td small,
+.row-fields,
+.additional-fields {
+  display: none;
+}
+
+/* Printing and exports retain the complete set of columns. */
+@media screen {
+  .fit-table .folded {
+    display: none !important;
+  }
+  #ledger td small {
+    margin-top: 2px;
+    font-size: 11px;
+    font-weight: 450;
+  }
+  #ledger table:has(th.folded:is([data-field="next"], [data-field="due"])) .amount small {
+    display: block;
+  }
+  .fit-table.dense :is(th, td),
+  #content .fit-table.dense :is(th, td) {
+    padding-inline: 8px;
+  }
+  #content #result_list.dense thead th {
+    padding-inline: 0;
+  }
+  #content #result_list.dense thead th .text :is(span, a) {
+    padding-inline: 6px;
+  }
+  #content #result_list.dense thead th.sorted .text a {
+    padding-inline: 3px;
+  }
+  .fit-table.dense .initial,
+  .fit-table.dense .person .avatar {
+    display: none;
+  }
+  .fit-table.dense td .icon,
+  #content .fit-table.dense .rowlink {
+    min-width: 34px;
+    min-height: 34px;
+    justify-content: center;
+  }
+  #ledger .dense :is(th, td):last-child,
+  .grid.dense td:has(.rowlink) {
+    width: 50px;
+    box-sizing: border-box;
+  }
+  .grid.dense .rowlink span {
+    display: none;
+  }
+  .grid.dense .person > span:last-child {
+    max-width: clamp(90px, 31vw, 155px);
+  }
+  .grid.dense .person small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* Give names room to wrap before dropping amounts or status. */
+  #content #result_list.dense tbody th {
+    min-width: 90px;
+  }
+  #ledger .dense td:first-child {
+    min-width: 110px;
+  }
+  #ledger .dense .party-text,
+  #ledger table:has(th.folded[data-field="number"]) td:first-child small {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  #ledger .dense td:first-child,
+  #content #result_list.dense tbody th,
+  #content #result_list.dense .field-business .person span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  #content #result_list.dense thead th .text {
+    white-space: normal;
+  }
+  #content #result_list.dense input[type="number"] {
+    width: clamp(76px, 23vw, 116px);
+    padding-inline: 6px;
+    appearance: textfield;
+  }
+  #content #result_list.dense input::-webkit-inner-spin-button {
+    appearance: none;
+  }
+  #content #result_list.dense .field-price {
+    padding-inline: 4px;
+  }
+  #content #result_list.dense .field-name.has-fields {
+    padding-right: 4px;
+  }
+  #content #result_list.dense .field-active input {
+    margin: 0;
+  }
+  #content #result_list.dense .action-checkbox {
+    padding-inline: 5px;
+  }
+  #content .fit-table.dense tbody .has-fields {
+    position: relative;
+    padding-left: 40px;
+  }
+  #content .fit-table .row-fields {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    top: 50%;
+    left: 4px;
+    transform: translateY(-50%);
+    width: 32px;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--purple);
+    cursor: pointer;
+  }
+  .row-fields::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-2px) rotate(45deg);
+  }
+  .row-fields[aria-expanded="true"]::before {
+    transform: translateY(2px) rotate(-135deg);
+  }
+  #content .fit-table .row-fields:is(:hover, :focus-visible, [aria-expanded="true"]) {
+    background: #eeecff;
+  }
+  #content .fit-table .additional-fields {
+    display: table-row;
+  }
+  #content .fit-table .additional-fields td {
+    background: #f8f9fe;
+    padding: 12px 16px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .additional-fields dl {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 7px 12px;
+    margin: 0;
+  }
+  .additional-fields :is(dt, dd) {
+    padding: 0;
+    margin: 0;
+  }
+  .additional-fields dt {
+    color: #59657b;
+    font-weight: 500;
+  }
+  /* Long identifiers must not push the last cell off screen. */
+  .fit-table.wrap-fields :is(th, td),
+  #content .fit-table.wrap-fields :is(th, td, .person span) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+  #content #result_list.wrap-fields tbody th,
+  #ledger .wrap-fields td:first-child {
+    min-width: 0;
+  }
+  #ledger .wrap-fields .amount {
+    padding-inline: 4px;
+    white-space: nowrap;
+    font-size: 12px;
+  }
+}
+@media screen and (max-width: 480px) {
+  #ledger .dense :is(th, td) {
+    padding-inline: 4px;
+  }
+  #ledger .dense :is(th, td):first-child {
+    padding-left: 10px;
+  }
+  #ledger .dense :is(th, td):last-child {
+    width: 42px;
+  }
+  #ledger .dense .status {
+    padding-inline: 6px;
+    font-size: 11px;
+  }
+}

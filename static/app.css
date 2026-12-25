@@ -310,13 +310,23 @@ input::placeholder {
 .entry {
   display: grid;
   place-items: center;
-  padding: 42px;
+  position: relative;
+  padding: 96px 42px 42px;
+  min-width: 0;
 }
 .signin {
   width: min(100%, 385px);
+  min-width: 0;
 }
 .signin .brand {
   display: none;
+}
+a.secondary.signup-link {
+  position: absolute;
+  right: clamp(20px, 3vw, 46px);
+  top: 26px;
+  color: var(--violet);
+  border-color: #d8d4fb;
 }
 .signin h1 {
   font-size: 32px;
@@ -1341,20 +1351,66 @@ dialog h2 {
 }
 @media (max-width: 760px) {
   .login {
-    display: flex;
-    justify-content: center;
+    display: block;
   }
   .entry {
-    width: 100%;
-    padding: 30px;
+    padding: max(16px, env(safe-area-inset-top)) clamp(16px, 5.5vw, 28px)
+      max(20px, env(safe-area-inset-bottom));
   }
   .login-art,
   .crumb {
     display: none;
   }
-  .signin .brand {
+  .signin-bar {
     display: flex;
-    margin-bottom: 55px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: clamp(22px, 4svh, 40px);
+  }
+  .signin-bar .brand {
+    display: flex;
+    font-size: 17px;
+    gap: 7px;
+  }
+  .signin-bar .brand img {
+    width: 31px;
+  }
+  .signin-bar a.signup-link {
+    position: static;
+    padding: 0 11px;
+    height: 40px;
+    font-size: 12px;
+    gap: 6px;
+    text-align: center;
+  }
+  .signin h1 {
+    font-size: 28px;
+  }
+  .signin p {
+    margin: 5px 0 20px;
+  }
+  .signin label {
+    margin: 15px 0 6px;
+  }
+  .signin .control input {
+    font-size: 16px;
+  }
+  .signin .divider {
+    margin-block: 14px;
+  }
+  .signin .terms-note {
+    font-size: 12.5px;
+    line-height: 1.5;
+    text-wrap: balance;
+  }
+  .signin .terms-note a {
+    white-space: nowrap;
+  }
+  .signin .primary {
+    margin-top: 14px;
   }
   .title h1 {
     font-size: 24px;
@@ -1612,18 +1668,16 @@ dialog h2 {
   text-align: center;
 }
 
-/* Sign in and self-service purchases */
-.login .entry {
-  position: relative;
-  padding-top: 96px;
+@media (max-width: 400px) {
+  .signin-bar .signup-link .lucide {
+    display: none;
+  }
+  .signin-bar a.signup-link {
+    padding-inline: 8px;
+  }
 }
-a.secondary.signup-link {
-  position: absolute;
-  right: clamp(20px, 3vw, 46px);
-  top: 26px;
-  color: var(--violet);
-  border-color: #d8d4fb;
-}
+
+/* Self-service purchases */
 .enroll {
   min-height: 100svh;
   background: radial-gradient(ellipse at 50% 0, #eeecff, var(--bg) 70%);
@@ -1850,9 +1904,6 @@ a.secondary.signup-link {
   .enroll-bar .brand {
     font-size: 17px;
     gap: 6px;
-  }
-  a.secondary.signup-link {
-    top: 18px;
   }
 }
 

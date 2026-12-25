@@ -6,8 +6,10 @@
   {{ block.super }}
   <link rel="icon" href="{% static 'logo.svg' %}">
   <link rel="stylesheet" href="{% static 'console.css' %}">
+  <link rel="stylesheet" href="{% static 'tables.css' %}">
   <script defer src="{% static 'vendor/lucide.min.js' %}"></script>
   <script defer src="{% static 'console.js' %}"></script>
+  <script defer src="{% static 'tables.js' %}"></script>
 {% endblock %}
 {% block header %}
 {% if has_permission %}

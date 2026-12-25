@@ -62,9 +62,9 @@
 }
 .mb-check input#captcha-code:focus { outline: 2px solid var(--check-accent); outline-offset: 1px; }
 #captcha-status:not(:empty) { display: block; font-size: 13px; margin-top: 6px; }
-@media (max-height: 850px) {
+@media (min-width: 761px) and (max-height: 850px) {
   .login .signin label { margin-top: 12px; }
   .login .signin p { margin-bottom: 14px; }
   .login .signin .divider { margin-block: 14px; }
-  .login .signin .primary { margin-top: 0; }
+  .login .signin .primary { margin-top: 12px; }
 }

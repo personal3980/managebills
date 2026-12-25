@@ -20,7 +20,7 @@
 <section class="panel">
   <div class="panelhead"><h2>Plan performance</h2><a href="{% url 'admin:ledger_payment_changelist' %}?{{ params }}">View payments <i data-lucide="arrow-right"></i></a></div>
   <div class="tablewrap"><table class="grid">
-  <thead><tr><th>Plan</th><th>Orders</th><th>Captured</th><th>Refunded</th></tr></thead>
+  <thead><tr><th>Plan</th><th>Orders</th><th data-field="amount">Captured</th><th>Refunded</th></tr></thead>
   <tbody>{% for row in by_plan %}<tr><td>{{ row.plan__name }}</td><td>{{ row.count }}</td><td>{{ row.gross|amount:currency }}</td><td>{{ row.refunded|major|amount:currency }}</td></tr>{% empty %}<tr><td class="empty" colspan="4">No plans sold during this period.</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>

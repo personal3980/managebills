@@ -186,12 +186,15 @@ function renderTable(total) {
         : ['balance', 'Balance'],
     ['', ''],
   ];
-  const head = $('thead tr').empty(),
-    body = $('tbody').empty();
+  const head = $('#ledger thead tr').empty(),
+    body = $('#ledger tbody').empty();
   columns.forEach(([key, label], i) => {
     const cell = $('<th>')
+      .attr('scope', 'col')
+      .attr('data-field', key || label.toLowerCase())
       .toggleClass('amount', i === 5)
       .appendTo(head);
+    if (i === columns.length - 1) cell.attr('aria-label', 'View bill');
     if (!key) return cell.text(label);
     $('<button>')
       .text(label)
@@ -222,8 +225,9 @@ function renderTable(total) {
       .join('')
       .toUpperCase();
     cell().append(
-      $('<span class="initial">').css({ background: bg, color: fg }).text(initials),
-      document.createTextNode(b.party),
+      $('<span class="initial" aria-hidden="true">').css({ background: bg, color: fg }).text(initials),
+      $('<span class="party-text">').text(b.party),
+      $('<small>').text(b.number),
     );
     cell().text(b.number);
     const out = b.kind === 'payable';
@@ -235,11 +239,15 @@ function renderTable(total) {
           .text(out ? 'Payable' : 'Receivable')
           .prepend(icon(out ? 'arrow-up-right' : 'arrow-down-left')),
       );
-    cell().text(dateLabel(recurring ? b.next : b.due));
+    const date = dateLabel(recurring ? b.next : b.due);
+    cell().text(date);
     cell().append($('<span class="status">').addClass(b.status.toLowerCase()).text(b.status));
-    cell()
+    const amount = cell()
       .addClass('amount')
       .text(currency.format(disputes ? b.disputed : recurring ? b.projected : b.balance));
+    if (recurring || section === 'due' || section === 'future') {
+      amount.append($('<small>').text((recurring ? 'Next ' : 'Due ') + date));
+    }
     cell().append(
       $('<button class="icon">')
         .attr('aria-label', 'View ' + b.number)

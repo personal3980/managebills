@@ -22,9 +22,11 @@
     </div>
   </section>
   <section class="entry">
-    <a href="{% url 'signup' %}" class="secondary signup-link"><i data-lucide="user-plus"></i> Sign up &amp; purchase</a>
     <div class="signin">
-      <div class="brand"><img src="/static/logo.svg" alt="">ManageBills</div>
+      <div class="signin-bar">
+        <div class="brand"><img src="/static/logo.svg" alt="">ManageBills</div>
+        <a href="{% url 'signup' %}" class="secondary signup-link"><i data-lucide="user-plus"></i> Sign up &amp; purchase</a>
+      </div>
       <h1>Welcome back</h1>
       <p>Sign in to your workspace</p>
       {% if form.non_field_errors %}<p role="alert" class="error">{{ form.non_field_errors.0 }}</p>{% elif form.errors %}<p class="error">Incorrect username or password.</p>{% endif %}
@@ -42,7 +44,7 @@
       <form method="post" action="/demo/">{% csrf_token %}
         <button class="secondary full"><i data-lucide="sparkles"></i> Explore live demo</button>
       </form>
-      <small class="demo-hint">No account needed · Private 30-minute session · <a class="legal-link" href="{% url 'privacy' %}">Privacy</a></small>
+      <small class="demo-hint">30 minutes · No account needed · <a class="legal-link" href="{% url 'privacy' %}">Privacy</a></small>
     </div>
   </section>
 </main>
