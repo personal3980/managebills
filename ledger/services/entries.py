@@ -10,7 +10,7 @@ from uuid import uuid4
 from django.conf import settings
 from django.utils import timezone
 
-from . import ai, books, imports, questions, vectors
+from . import ai, books, demo_budget, imports, questions, vectors
 
 
 class EntryError(ValueError):
@@ -114,7 +114,10 @@ def model_details(text, client, today):
         Use null day and empty clock when omitted. Otherwise use ISO date and local HH:MM.
         Keep description short. Use empty party when not given.""",
             text,
+            client=client,
         )
+    except demo_budget.BudgetError:
+        raise
     except Exception:
         if INTENT.search(text):
             raise EntryError(

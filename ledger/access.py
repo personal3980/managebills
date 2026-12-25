@@ -1,10 +1,12 @@
 from functools import wraps
 
+from django.conf import settings
 from django.http import JsonResponse
 from django.shortcuts import redirect
 from django.utils import timezone
 
 from .models import Client
+from .services import demo_budget
 
 
 def current_client(request):
@@ -27,6 +29,9 @@ def workspace(view):
                     {"error": "Workspace expired or inactive. Sign in again."}, status=403
                 )
             return redirect("login")
-        return view(request, client, *args, **kwargs)
+        response = view(request, client, *args, **kwargs)
+        if client.demo_until and settings.OPENAI_CHAT_API_KEY:
+            response["X-Demo-AI-Notice"] = demo_budget.notice(client)
+        return response
 
     return wrapped

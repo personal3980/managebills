@@ -2,14 +2,14 @@
 
 from django.conf import settings
 
-from . import ai
+from . import ai, demo_budget
 
 
 class VoiceError(ValueError):
     pass
 
 
-def transcribe(audio):
+def transcribe(audio, *, client):
     if not audio or not 0 < audio.size <= settings.MAX_FILE:
         raise VoiceError("Record one short message up to 5 MB.")
     data = audio.read()
@@ -23,10 +23,21 @@ def transcribe(audio):
         fmt = "wav"
     else:
         raise VoiceError("Record in WebM, MP4, Ogg or WAV format.")
-    result = ai.provider().audio.transcriptions.create(
-        model=settings.OPENAI_TRANSCRIPTION_MODEL,
-        file=(f"message.{fmt}", data, f"audio/{fmt}"),
-    )
+    model = settings.OPENAI_TRANSCRIPTION_MODEL
+
+    def send():
+        return ai.provider(client).audio.transcriptions.create(
+            model=model,
+            file=(f"message.{fmt}", data, f"audio/{fmt}"),
+        )
+
+    if client.demo_until:
+        demo_budget.require(client, model, "gpt-4o-mini-transcribe")
+        # One unchunked transcription. Reserve the full model context and output cap.
+        ceiling = 16_000 * 3_000 + 2_000 * 5_000
+        result = demo_budget.request(client, ceiling, send, demo_budget.voice_cost)
+    else:
+        result = send()
     text = result.text.strip()
     if not text:
         raise VoiceError("No speech detected. Please try again.")

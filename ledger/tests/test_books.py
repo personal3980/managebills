@@ -122,7 +122,8 @@ class AssistantTests(LedgerCase):
         note = Passage.objects.create(document=self.doc, text="Order tracking code is XA12.")
         search.return_value = [f"p{note.pk}"]
 
-        def fake(schema, *args):
+        def fake(schema, *args, client):
+            self.assertEqual(client, self.team)
             return (
                 schema(metric="notes")
                 if schema == assistant.Plan

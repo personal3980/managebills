@@ -41,6 +41,9 @@
       </div>
     </header>
     <main class="content">
+      {% if expires and ai_enabled %}
+        <div id="demo-ai-notice" role="alert" {% if not demo_notice %}hidden{% endif %}>{{ demo_notice }}</div>
+      {% endif %}
       <div class="title"><div><h1 class="current">Dashboard</h1><p id="subtitle"></p></div>
         <div class="actions">
           {% if samples %}<button class="secondary samples" data-open="upload"><i data-lucide="download"></i>Sample files</button>{% endif %}

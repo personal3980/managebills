@@ -13,7 +13,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, connections
 from django.utils import timezone
 
-from ledger.models import Client, ImportJob
+from ledger.models import Client, DemoBudget, ImportJob
 
 
 @contextmanager
@@ -86,6 +86,7 @@ def export(directory):
             schema = subprocess.check_output([*dump, "--no-data", source, "django_session"])
             subprocess.run(["mysql", defaults, copy], input=schema, check=True)
             Client.objects.using(copy).filter(demo_until__isnull=False).delete()
+            DemoBudget.objects.using(copy).all().delete()
             ImportJob.objects.using(copy).filter(status__in=["processing", "review"]).delete()
             expected = counts(copy)
             with sql.open("wb") as out:

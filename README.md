@@ -203,6 +203,14 @@ Saving creates a voucher and a matching settlement together. It updates cash and
 
 Voice input requires HTTPS or localhost and microphone permission. The recording stops after 45 seconds and is limited to 5 MB. Messages are limited to 600 characters. With `OPENAI_CHAT_API_KEY` configured, ManageBills sends the recording to OpenAI using `OPENAI_TRANSCRIPTION_MODEL` (default `gpt-4o-mini-transcribe`). The application retains the transcript in the chat session and does not save an audio file. Without a key, compatible browsers can use their built-in speech recognition, which may send audio to the browser provider. Typing is always available. Simple entries are parsed locally. OpenAI can interpret more complex phrasing such as amounts in words.
 
+## Demo AI spending limit
+
+Each anonymous browser has a **US$0.20 OpenAI allowance for its 30-minute demo**. A signed, HTTP-only cookie shares the allowance across tabs and repeat visits until the original deadline. It cannot open a workspace. Signing out and returning creates separate books with the remaining allowance. Clearing cookies or using a different browser creates a new anonymous identity. Signed-in clients are outside this limit.
+
+MySQL reserves the maximum request cost before each paid call, including initial indexing, retries, background imports, chat, transcription and search. The app refunds unused credit when OpenAI reports usage. Timeouts and missing usage retain the full reservation. A large request can be declined before the last cent is spent. The demo shows a warning and keeps bills, reports, exports and local entries available. Unfinished indexing never rolls back a saved entry.
+
+The rates in [demo_budget.py](ledger/services/demo_budget.py) cover the configured defaults at standard pricing. The app uses [input token counts](https://developers.openai.com/api/docs/guides/token-counting) including files and schemas, limits generation and disables implicit cache writes in demos. Update the rates and bounds when [OpenAI pricing](https://developers.openai.com/api/docs/pricing), [transcription limits](https://developers.openai.com/api/docs/models/gpt-4o-mini-transcribe) or [embedding rates](https://developers.openai.com/api/docs/models/text-embedding-3-small) change. An unpriced model is blocked for demo requests. Expired allowances are purged with the demo and excluded from verified backups.
+
 ## OpenAI and retrieval
 
 Put a fresh project key in `OPENAI_CHAT_API_KEY` in the private `.env`. Use a model that supports image and PDF inputs and structured outputs. Default models are `gpt-6-luna` and `text-embedding-3-small`. See the [file input guide](https://developers.openai.com/api/docs/guides/file-inputs) and [Structured Outputs guide](https://developers.openai.com/api/docs/guides/structured-outputs).

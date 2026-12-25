@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from ledger.models import Client, ImportJob
 
-from . import imports, vectors
+from . import demo_budget, imports, vectors
 
 workers = ThreadPoolExecutor(max_workers=2)
 slots = BoundedSemaphore(8)
@@ -76,7 +76,7 @@ def process(job, data, review=True):
     except Exception as e:
         error = (
             str(e)
-            if isinstance(e, imports.ImportIssue)
+            if isinstance(e, (imports.ImportIssue, demo_budget.BudgetError))
             else "Could not read this file. Check the format and AI configuration."
         )
         ImportJob.objects.filter(pk=job.pk).update(

@@ -10,7 +10,7 @@ from django.conf import settings
 
 from ledger.models import Bill, Client, Passage
 
-from . import ai
+from . import ai, demo_budget
 
 log = logging.getLogger(__name__)
 lock = threading.RLock()
@@ -28,9 +28,20 @@ def model():
     return settings.OPENAI_EMBEDDING_MODEL if settings.OPENAI_CHAT_API_KEY else "local-words-v1"
 
 
-def embed(texts):
+def embed(texts, *, client):
     if settings.OPENAI_CHAT_API_KEY:
-        response = ai.provider().embeddings.create(input=texts, model=model())
+
+        def send():
+            return ai.provider(client).embeddings.create(input=texts, model=model())
+
+        if client.demo_until:
+            demo_budget.require(client, model(), "text-embedding-3-small")
+            # Reserve the model's per-input token limit, then charge reported usage.
+            response = demo_budget.request(
+                client, len(texts) * 8192 * 20, send, lambda usage: usage.total_tokens * 20
+            )
+        else:
+            response = send()
         return [v.embedding for v in sorted(response.data, key=lambda v: v.index)]
     vectors = []
     for text in texts:
@@ -65,7 +76,7 @@ def sync(client):
         passages = Passage.objects.filter(document__client=client)
         for rows, prefix, to_text in [(bills, "b", describe), (passages, "p", lambda p: p.text)]:
             while batch := list(rows.exclude(indexed=model()).order_by("pk")[:64]):
-                values = embed([to_text(row) for row in batch])
+                values = embed([to_text(row) for row in batch], client=client)
                 with lock:
                     fresh = Client.objects.filter(pk=client.pk).first()
                     if not fresh or not fresh.available:
@@ -75,6 +86,9 @@ def sync(client):
                     )
                     rows.filter(pk__in=[r.pk for r in batch]).update(indexed=model())
         return True
+    except demo_budget.BudgetError:
+        # Indexing is optional. The customer's committed entries remain available.
+        return False
     except Exception as exc:
         log.warning("Indexing pending for client %s (%s)", client.pk, type(exc).__name__)
         return False
@@ -82,7 +96,7 @@ def sync(client):
 
 def search(client, question):
     try:
-        query = embed([question])
+        query = embed([question], client=client)
         with lock:
             fresh = Client.objects.filter(pk=client.pk).first()
             if not fresh or not fresh.available:
@@ -93,6 +107,8 @@ def search(client, question):
             return c.query(
                 query_embeddings=query, n_results=min(20, c.count()), include=["distances"]
             )["ids"][0]
+    except demo_budget.BudgetError:
+        raise
     except Exception as exc:
         log.warning("Vector search unavailable (%s)", type(exc).__name__)
         return []

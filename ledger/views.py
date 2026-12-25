@@ -1,10 +1,12 @@
 import json
 import logging
+import uuid
 from datetime import date
 
 from django.conf import settings
 from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import LoginView
 from django.core.exceptions import ValidationError
 from django.db.models import Max, Min
 from django.http import Http404, HttpResponse, JsonResponse
@@ -23,6 +25,7 @@ from .services import (
     assistant,
     books,
     demo,
+    demo_budget,
     entries,
     imports,
     jobs,
@@ -34,6 +37,30 @@ from .services import (
 )
 
 log = logging.getLogger(__name__)
+
+
+def budget_cookie(request):
+    return request.get_signed_cookie(demo_budget.COOKIE, default=None, max_age=demo_budget.WINDOW)
+
+
+def set_budget_cookie(response, key, **lifetime):
+    response.set_signed_cookie(
+        demo_budget.COOKIE,
+        str(key),
+        httponly=True,
+        samesite="Lax",
+        secure=settings.SESSION_COOKIE_SECURE,
+        **lifetime,
+    )
+
+
+class SignInView(LoginView):
+    def get(self, request, *args, **kwargs):
+        response = super().get(request, *args, **kwargs)
+        # Concurrent first clicks from the same login page share one allowance.
+        if not budget_cookie(request):
+            set_budget_cookie(response, uuid.uuid4(), max_age=demo_budget.WINDOW)
+        return response
 
 
 def fiscal_years(client):
@@ -90,6 +117,9 @@ def home(request):
             .prefetch_related("paymentevent_set")
             .order_by("-created"),
             "ai_enabled": bool(settings.OPENAI_CHAT_API_KEY),
+            "demo_notice": demo_budget.notice(client)
+            if client.demo_until and settings.OPENAI_CHAT_API_KEY
+            else "",
             "today": today,
         },
     )
@@ -99,13 +129,18 @@ def home(request):
 def start_demo(request):
     if request.user.is_authenticated:
         return redirect("home")
-    if not current_client(request):
-        client = demo.create_demo()
+    client = current_client(request)
+    if not client:
+        # This signed cookie reuses only the allowance. It grants no access to books.
+        client = demo.create_demo(budget_cookie(request))
         request.session.flush()
         request.session["demo_id"] = client.pk
         request.session.set_expiry(client.demo_until)
         vectors.sync(client)
-    return redirect("home")
+    response = redirect("home")
+    if client.demo_budget_id:
+        set_budget_cookie(response, client.demo_budget_id, expires=client.demo_until)
+    return response
 
 
 @require_POST
@@ -116,6 +151,8 @@ def upload(request, client):
             raise imports.ImportIssue("Choose one file.")
         result = jobs.start(client, request.FILES["file"], request.POST.get("review") == "1")
         return JsonResponse(result, status=202 if result["status"] != "posted" else 200)
+    except demo_budget.BudgetError as exc:
+        return JsonResponse({"error": str(exc)}, status=429)
     except imports.ImportIssue as exc:
         return JsonResponse({"error": str(exc)}, status=400)
     except Exception as exc:
@@ -143,7 +180,9 @@ def transcribe(request, client):
     if len(request.FILES) != 1 or len(request.FILES.getlist("audio")) != 1:
         return JsonResponse({"error": "Send a single voice recording."}, status=400)
     try:
-        return JsonResponse({"text": voice.transcribe(request.FILES["audio"])})
+        return JsonResponse({"text": voice.transcribe(request.FILES["audio"], client=client)})
+    except demo_budget.BudgetError as exc:
+        return JsonResponse({"error": str(exc)}, status=429)
     except voice.VoiceError as exc:
         return JsonResponse({"error": str(exc)}, status=400)
     except Exception as exc:
@@ -209,6 +248,8 @@ def chat(request, client):
         thread["messages"] = messages[-12:]
         request.session["thread"] = thread
         return JsonResponse(result)
+    except demo_budget.BudgetError as exc:
+        return JsonResponse({"error": str(exc)}, status=429)
     except (entries.EntryError, imports.ImportIssue) as exc:
         return JsonResponse({"error": str(exc)}, status=400)
     except ValueError:

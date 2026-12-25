@@ -24,6 +24,16 @@ class Plan(models.Model):
         return self.name
 
 
+class DemoBudget(models.Model):
+    """An anonymous browser's allowance, shared across visits until the demo expires."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    expires_at = models.DateTimeField(db_index=True)
+    # Integer billionths of a dollar include outstanding reservations.
+    used_nusd = models.PositiveIntegerField(default=0)
+    denied = models.BooleanField(default=False)
+
+
 class Client(models.Model):
     name = models.CharField(max_length=160)
     owner = models.OneToOneField(
@@ -37,6 +47,9 @@ class Client(models.Model):
     active = models.BooleanField(default=True)
     requires_purchase = models.BooleanField(default=False, editable=False)
     demo_until = models.DateTimeField(null=True, blank=True, editable=False)
+    demo_budget = models.ForeignKey(
+        DemoBudget, null=True, editable=False, on_delete=models.SET_NULL
+    )
     namespace = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
 
     closed_through = models.DateField(

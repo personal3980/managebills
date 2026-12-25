@@ -16,7 +16,7 @@ from typing import Annotated, Literal
 
 from defusedxml import ElementTree
 from django.conf import settings
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connections, transaction
 from django.utils import timezone
 from openpyxl import load_workbook
 from PIL import Image
@@ -335,6 +335,7 @@ def verified(chunk, result, client):
         seller and billed buyer from the workspace perspective, stated times, each item, tax, discount, currency, total, payments and disputes. Missing due date defaults to issue date.
         A non-bill note should have no records. Reject guesses or missing bills.""",
         [*chunk.content, {"type": "input_text", "text": "Candidate: " + result.model_dump_json()}],
+        client=client,
     )
     return check.complete_and_accurate
 
@@ -530,7 +531,9 @@ def extract(chunk, client):
     Return no records for supporting notes. One record per bill, not per line item."""
     for attempt in range(2):
         try:
-            result = ai.parse(Extraction, instructions, chunk.content)
+            result = ai.parse(
+                Extraction, instructions, chunk.content, client=client, output_limit=32768
+            )
             chunk.warnings = []
             for row in result.records:
                 check_roles(row, client, chunk)
@@ -617,8 +620,15 @@ def supervise(chunks, client, progress):
 
     if len(chunks) < 3:
         return "sequential", collect(run_worker(chunk) for chunk in chunks)
+
+    def threaded_worker(chunk):
+        try:
+            return run_worker(chunk)
+        finally:
+            connections.close_all()
+
     with ThreadPoolExecutor(max_workers=4) as workers:
-        jobs = [workers.submit(run_worker, chunk) for chunk in chunks]
+        jobs = [workers.submit(threaded_worker, chunk) for chunk in chunks]
         try:
             return "hierarchical", collect(job.result() for job in jobs)
         finally:

@@ -514,6 +514,10 @@ $('[data-plan]').on('click', function () {
     });
 });
 if (workspace.expires) {
+  $(document).on('ajaxComplete', (_, xhr) => {
+    const notice = xhr.getResponseHeader('X-Demo-AI-Notice');
+    if (notice !== null) $('#demo-ai-notice').text(notice).prop('hidden', !notice);
+  });
   const tick = () => {
     const seconds = Math.max(0, Math.ceil(Number(workspace.expires) - Date.now() / 1000));
     $('#time').text(Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0'));

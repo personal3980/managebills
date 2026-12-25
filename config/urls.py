@@ -1,5 +1,5 @@
 from django.contrib import admin
-from django.contrib.auth.views import LoginView, LogoutView
+from django.contrib.auth.views import LogoutView
 from django.urls import path
 
 from ledger import onboarding, payments, views
@@ -9,7 +9,7 @@ urlpatterns = [
     path("", views.home, name="home"),
     path("signup/", onboarding.signup, name="signup"),
     path("purchase/", onboarding.purchase, name="purchase"),
-    path("login/", LoginView.as_view(), name="login"),
+    path("login/", views.SignInView.as_view(), name="login"),
     path("logout/", LogoutView.as_view(), name="logout"),
     path("demo/", views.start_demo, name="demo"),
     path("upload/", views.upload),

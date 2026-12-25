@@ -8,6 +8,7 @@ from django.conf import settings
 from django.test import SimpleTestCase, override_settings
 from openai import OpenAI
 
+from ledger.models import Client
 from ledger.services import ai, assistant, imports, vectors
 
 
@@ -70,7 +71,12 @@ class ProviderTests(SimpleTestCase):
 
         with httpx.Client(transport=httpx.MockTransport(handler)) as transport:
             sdk = OpenAI(api_key="fixture", http_client=transport)
+            client = Client()
             with patch.object(ai, "provider", return_value=sdk):
-                self.assertEqual(ai.parse(assistant.Plan, "Plan", "overdue").metric, "overdue")
-                self.assertFalse(ai.parse(imports.Extraction, "Extract", "note").incomplete)
-                self.assertEqual(vectors.embed(["a", "b"]), [[0.0, 0.1], [1.0, 0.1]])
+                self.assertEqual(
+                    ai.parse(assistant.Plan, "Plan", "overdue", client=client).metric, "overdue"
+                )
+                self.assertFalse(
+                    ai.parse(imports.Extraction, "Extract", "note", client=client).incomplete
+                )
+                self.assertEqual(vectors.embed(["a", "b"], client=client), [[0.0, 0.1], [1.0, 0.1]])

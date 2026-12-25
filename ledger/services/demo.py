@@ -4,9 +4,9 @@ from dateutil.relativedelta import relativedelta
 from django.db import transaction
 from django.utils import timezone
 
-from ledger.models import Client, Document, RetiredIndex
+from ledger.models import Client, DemoBudget, Document, RetiredIndex
 
-from . import samples, vectors
+from . import demo_budget, samples, vectors
 from .imports import Record, store_records
 
 PARTIES = [
@@ -75,9 +75,18 @@ def seed(client):
 
 
 @transaction.atomic
-def create_demo():
+def create_demo(budget_id=None):
+    now = timezone.now()
+    deadline = now + timedelta(seconds=demo_budget.WINDOW)
+    budget = None
+    if budget_id:
+        budget, _ = DemoBudget.objects.get_or_create(
+            pk=budget_id, defaults={"expires_at": deadline}
+        )
+    if budget is None or budget.expires_at <= now:
+        budget = DemoBudget.objects.create(expires_at=deadline)
     client = Client.objects.create(
-        name="Acme Studio", demo_until=timezone.now() + timedelta(minutes=30)
+        name="Acme Studio", demo_until=budget.expires_at, demo_budget=budget
     )
     seed(client)
     return client
@@ -98,8 +107,10 @@ def purge_expired():
     from django.contrib.sessions.models import Session
 
     with vectors.lock:
-        Client.objects.filter(demo_until__lte=timezone.now()).delete()
-        Session.objects.filter(expire_date__lte=timezone.now()).delete()
+        now = timezone.now()
+        Client.objects.filter(demo_until__lte=now).delete()
+        DemoBudget.objects.filter(expires_at__lte=now).delete()
+        Session.objects.filter(expire_date__lte=now).delete()
         for retired in RetiredIndex.objects.all():
             vectors.drop(retired)
             retired.delete()

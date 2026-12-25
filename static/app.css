@@ -528,6 +528,15 @@ header .lucide.crumb {
   margin: auto;
   padding: 31px 36px 48px;
 }
+#demo-ai-notice {
+  margin-bottom: 18px;
+  padding: 12px 16px;
+  border: 1px solid #ebce8a;
+  border-radius: 10px;
+  color: #714707;
+  background: #fff7e4;
+  font-weight: 550;
+}
 .title,
 .row {
   justify-content: space-between;
