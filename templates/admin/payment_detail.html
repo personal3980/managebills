@@ -1,0 +1,73 @@
+{% extends "admin/workspace.html" %}
+{% load console %}
+{% block desk %}
+<a class="rowlink" href="{% url 'admin:ledger_payment_changelist' %}?mode={% if payment.test_mode %}test{% else %}live{% endif %}&amp;currency={{ payment.currency }}"><i data-lucide="arrow-left"></i> Payments</a>
+<div class="heading">
+  <div class="controls"><h1>{{ title }}</h1><span class="badge {{ payment.status }}">{{ payment.status|capfirst }}</span><span class="mode {% if payment.test_mode %}test{% endif %}">{% if payment.test_mode %}Test{% else %}Live{% endif %}</span></div>
+  {% if connected and manage %}<form method="post">{% csrf_token %}<button name="action" value="sync" class="cta secondary"><i data-lucide="refresh-cw"></i>Sync with Razorpay</button></form>{% endif %}
+</div>
+<div class="split details">
+  <div class="stack">
+    <section class="panel pad">
+      <div class="person"><span class="avatar">{{ payment.client.name|initials }}</span>
+      <span>{{ payment.client }}<small>{{ payment.plan }}</small></span></div>
+      <dl class="facts">
+        <div><dt>Order amount</dt><dd>{{ payment.amount|amount:payment.currency }} {{ payment.currency }}</dd></div>
+        <div><dt>Refunded</dt><dd>{{ payment.refunded_cents|major|amount:payment.currency }}</dd></div>
+        <div><dt>Order created</dt><dd>{{ payment.created|date:"d M Y, H:i" }}</dd></div>
+        <div><dt>Last update</dt><dd>{{ payment.updated|date:"d M Y, H:i" }}</dd></div>
+        <div><dt>Razorpay order ID</dt><dd>{{ payment.razorpay_order_id|default:"—" }}</dd></div>
+        <div><dt>Razorpay payment ID</dt><dd>{{ payment.razorpay_payment_id|default:"—" }}</dd></div>
+        <div><dt>Dispute</dt><dd>{{ payment.dispute_status|default:"None" }}</dd></div>
+        {% if payment.legacy_reference %}<div><dt>Legacy reference</dt><dd>{{ payment.legacy_reference }}</dd></div>{% endif %}
+      </dl>
+    </section>
+    {% if events %}<section class="panel">
+      <div class="panelhead"><h2>Gateway timeline</h2></div>
+      {% for event in events %}<div class="event"><span class="tile violet"><i data-lucide="activity"></i></span>
+      <span>{{ event.kind|event_label }}<small>{{ event.created|date:"d M Y, H:i:s" }} · {{ event.event_id }}</small></span></div>{% endfor %}
+    </section>{% endif %}
+  </div>
+  <div class="stack">
+    <section class="panel pad">
+      <h2>Payment actions</h2>
+      {% if not manage %}<p>Read-only access. Contact a payment manager for changes.</p>
+      {% elif not connected %}<p>This order has no reference in the connected Razorpay environment.</p>
+      {% else %}
+        {% if pending %}<p class="notice">{{ pending.action|capfirst }} of {{ pending.amount|amount:payment.currency }} awaiting confirmation. Sync before retrying.</p>
+        {% elif payment.status == "paid" or payment.status == "held" %}
+          {% if payment.status == "held" %}<p class="notice">Captured after rejection. Client access was withheld. Review for a refund.</p>{% endif %}
+          <p>Available to refund <strong>{{ remaining|amount:payment.currency }}</strong>. Partial refunds keep the plan active. A full refund removes this purchase from the client’s eligible plans.</p>
+        {% elif payment.status == "authorized" %}<p>Approve to capture the authorized payment. Reject to close this checkout without capturing funds.</p>
+        {% elif payment.status == "pending" %}<p>Awaiting bank authorization. Sync to check for authorization before approving.</p>
+        {% elif payment.status == "rejected" %}<p>This checkout is closed. Sync to check for a late capture.</p>
+        {% else %}<p>No capture or refund is available for this status.</p>{% endif %}
+        <div class="controls">
+        {% for action in actions %}<button type="button" class="cta {% if action == 'reject' %}danger{% endif %}" data-open="{{ action }}">{{ action|capfirst }}{% if action == 'retry' %} refund{% endif %}</button>
+        <dialog id="{{ action }}" aria-labelledby="{{ action }}-title">
+          <form method="post" class="decision">
+            {% csrf_token %}
+            <input type="hidden" name="ticket" value="{{ ticket }}"><input type="hidden" name="action" value="{{ action }}">
+            <h2 id="{{ action }}-title">{{ action|capfirst }} {% if action == "retry" %}refund{% else %}payment{% endif %}</h2>
+            <p>{{ payment.client }} · {{ payment.plan }} · {% if payment.test_mode %}Test mode{% else %}Live payment{% endif %}</p>
+            {% if action == "refund" or action == "retry" %}
+              <label>Refund amount ({{ payment.currency }})<input type="number" name="amount" required min="0.01" step="0.01" max="{{ remaining }}" {% if action == "retry" %}value="{{ pending.amount }}" readonly{% else %}value="{{ remaining }}"{% endif %}></label>
+              <p>Returns money to the original payment method. Check the amount carefully. This cannot be undone.</p>
+            {% elif action == "approve" %}<p>Capture <strong>{{ payment.amount|amount:payment.currency }}</strong> with Razorpay and apply this purchase to the client’s account.</p>
+            {% else %}<p>Close this checkout for <strong>{{ payment.amount|amount:payment.currency }}</strong> in ManageBills. This does not cancel a bank authorization or issue a refund. A late capture will be held for review.</p>{% endif %}
+            <label>Reason<textarea rows="3" name="reason" minlength="3" maxlength="240" required placeholder="Recorded in the audit history"></textarea></label>
+            <label class="confirm"><input type="checkbox" name="confirm" required> I have checked the order and amount.</label>
+            <div class="controls"><button type="button" class="cta secondary" data-cancel>Cancel</button><button class="cta {% if action != 'approve' %}danger{% endif %}">Confirm {{ action }}</button></div>
+          </form>
+        </dialog>{% empty %}{% if payment.status == 'paid' and not pending %}<p>Refund permission is required.</p>{% endif %}{% endfor %}
+        </div>
+      {% endif %}
+    </section>
+    {% if manage or reviews %}<section class="panel"><div class="panelhead"><h2>Review history</h2></div>
+      {% for entry in reviews %}<div class="event"><span>{{ entry.action|capfirst }} · {{ entry.amount|amount:payment.currency }} · {{ entry.state }}
+      <small>{{ entry.actor }} · {{ entry.created|date:"d M Y, H:i" }}</small><p>{{ entry.reason }}</p>{% if entry.reference %}<small>{{ entry.reference }}</small>{% endif %}</span></div>
+      {% empty %}<p class="empty">No staff decisions yet.</p>{% endfor %}
+    </section>{% endif %}
+  </div>
+</div>
+{% endblock %}

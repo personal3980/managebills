@@ -1,0 +1,27 @@
+{% extends "admin/workspace.html" %}
+{% load console %}
+{% block desk %}
+<div class="heading"><h1>Payment reports</h1>{% include "admin/period.html" %}</div>
+<section class="panel reportline">
+  <div><strong>{{ mode|capfirst }} payments · {{ currency }} · {{ start }} to {{ end }}</strong>
+  <small>Grouped by order date. Net collections deduct confirmed refunds and lost disputes, before gateway fees.</small></div>
+  <div class="controls"><button class="cta secondary" id="print"><i data-lucide="printer"></i>Print / PDF</button><a class="cta" href="{% querystring export='csv' %}"><i data-lucide="download"></i>Export CSV</a></div>
+</section>
+{% include "admin/summary.html" %}
+<div class="split">
+  {% include "admin/chart.html" %}
+  <section class="panel">
+    <div class="panelhead"><h2>Orders by status</h2></div>
+    {% for s in by_status %}<a class="statusrow" href="{% url 'admin:ledger_payment_changelist' %}?{{ params }}&amp;status={{ s.status }}">
+      <span class="badge {{ s.status }}">{{ s.status|capfirst }}</span><strong>{{ s.value }}</strong><i data-lucide="chevron-right"></i></a>
+    {% empty %}<p class="empty">No orders in this period.</p>{% endfor %}
+  </section>
+</div>
+<section class="panel">
+  <div class="panelhead"><h2>Plan performance</h2><a href="{% url 'admin:ledger_payment_changelist' %}?{{ params }}">View payments <i data-lucide="arrow-right"></i></a></div>
+  <div class="tablewrap"><table class="grid">
+  <thead><tr><th>Plan</th><th>Orders</th><th>Captured</th><th>Refunded</th></tr></thead>
+  <tbody>{% for row in by_plan %}<tr><td>{{ row.plan__name }}</td><td>{{ row.count }}</td><td>{{ row.gross|amount:currency }}</td><td>{{ row.refunded|major|amount:currency }}</td></tr>{% empty %}<tr><td class="empty" colspan="4">No plans sold during this period.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

@@ -207,3 +207,18 @@ LOGGING = {
 SCANNER_HOST = getenv("SCANNER_HOST", "")
 if PRODUCTION and not SCANNER_HOST:
     raise ImproperlyConfigured("Configure the upload scanner in production.")
+
+TURNSTILE_SITE_KEY = getenv("TURNSTILE_SITE_KEY", "").strip()
+TURNSTILE_SECRET_KEY = getenv("TURNSTILE_SECRET_KEY", "").strip()
+if bool(TURNSTILE_SITE_KEY) != bool(TURNSTILE_SECRET_KEY):
+    raise ImproperlyConfigured("Configure both Turnstile keys together.")
+if PRODUCTION and (
+    not TURNSTILE_SITE_KEY
+    or any(
+        key.startswith(("1x000000", "2x000000", "3x000000"))
+        for key in (TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY)
+    )
+):
+    raise ImproperlyConfigured(
+        "Production requires real Cloudflare Turnstile site and secret keys."
+    )

@@ -11,10 +11,12 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
 from . import payments, razorpay, verification
+from .captcha import CaptchaForm
 from .models import Client
 
 
-class SignupForm(UserCreationForm):
+class SignupForm(CaptchaForm, UserCreationForm):
+    captcha_action = "signup"
     business = forms.CharField(label="Business name", max_length=160)
     currency = forms.ChoiceField(
         label="Ledger currency",
@@ -26,7 +28,8 @@ class SignupForm(UserCreationForm):
     class Meta(UserCreationForm.Meta):
         fields = ("business", "currency", "username", "email")
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, request, **kwargs):
+        self.request = request
         super().__init__(*args, label_suffix="", **kwargs)
         self.fields["business"].widget.attrs["autocomplete"] = "organization"
         self.fields["email"].widget.attrs["autocomplete"] = "email"
@@ -51,7 +54,7 @@ class SignupForm(UserCreationForm):
 def signup(request):
     if request.user.is_authenticated:
         return redirect("purchase")
-    form = SignupForm(request.POST if request.method == "POST" else None)
+    form = SignupForm(request.POST if request.method == "POST" else None, request=request)
     if request.method == "POST" and form.is_valid():
         try:
             owner = form.register()

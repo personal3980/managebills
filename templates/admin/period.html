@@ -1,0 +1,20 @@
+<form class="period" method="get">
+  <select name="mode" aria-label="Payment environment" data-apply>
+    <option value="live" {% if mode == "live" %}selected{% endif %}>Live</option>
+    <option value="test" {% if mode == "test" %}selected{% endif %}>Test</option>
+  </select>
+  <select name="currency" aria-label="Payment currency" data-apply>{% for c in currencies %}<option {% if c == currency %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+  <label class="range"><i data-lucide="calendar-days"></i>
+    <select name="period" aria-label="Order date range" data-apply>
+    {% if results != None %}<option value="all" {% if period == "all" %}selected{% endif %}>All dates</option>{% endif %}
+    {% for k,label in periods %}<option value="{{ k }}" {% if k == period %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <div class="dates" {% if period != "custom" %}hidden{% endif %}>
+    <input type="date" min="1900-01-01" name="start" aria-label="From" max="{{ today }}" value="{{ start|default:today }}">
+    <input type="date" min="1900-01-01" name="end" aria-label="To" max="{{ today }}" value="{{ end|default:today }}">
+    <button class="cta">Apply</button>
+  </div>
+  {% if results != None %}<input type="hidden" name="status" value="{{ status }}"><input type="hidden" name="q" value="{{ q }}">{% endif %}
+  <noscript><button class="cta">Apply</button></noscript>
+</form>

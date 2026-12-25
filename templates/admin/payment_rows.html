@@ -1,0 +1,22 @@
+{% load console %}
+<div class="tablewrap">
+<table class="grid{% if compact %} compact{% endif %}">
+<thead><tr>
+{% for code,label in payment_headers %}{% if not compact or code != "plan" %}<th>
+  {% if compact %}{{ label }}{% else %}<a href="{% if sort == code %}{% querystring sort='-'|add:code page=None %}{% else %}{% querystring sort=code page=None %}{% endif %}">{{ label }} <i data-lucide="{% if sort == code %}arrow-up{% elif sort == '-'|add:code %}arrow-down{% else %}arrow-up-down{% endif %}"></i></a>{% endif %}
+</th>{% endif %}{% endfor %}
+{% if not compact %}<th>Refunded</th>{% endif %}<th><span class="visually-hidden">Details</span></th>
+</tr></thead>
+<tbody>
+{% for row in rows %}{% url 'admin:ledger_payment_change' row.pk as link %}
+<tr>
+<td><a href="{{ link }}" class="person"><span class="avatar">{{ row.client.name|initials }}</span><span>{{ row.client.name }}<small>{% if compact %}{{ row.plan }}{% else %}{{ row.razorpay_order_id|default:row.legacy_reference|default:"No gateway ID" }}{% endif %}</small></span></a></td>
+{% if not compact %}<td>{{ row.plan }}</td>{% endif %}
+<td>{{ row.created|date:"d M Y" }}{% if not compact %}<small>{{ row.created|date:"H:i" }}</small>{% endif %}</td>
+<td><strong>{{ row.amount|amount:row.currency }}</strong></td>
+<td><span class="badge {{ row.status }}">{{ row.status|capfirst }}</span></td>
+{% if not compact %}<td>{{ row.refunded_cents|major|amount:row.currency }}</td>{% endif %}
+<td><a class="rowlink" href="{{ link }}" aria-label="Review payment {{ row.pk }}">{% if not compact %}Review{% endif %}<i data-lucide="chevron-right"></i></a></td>
+</tr>
+{% empty %}<tr><td class="empty" colspan="7">No payments match this selection.</td></tr>{% endfor %}
+</tbody></table></div>

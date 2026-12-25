@@ -1,0 +1,16 @@
+{% extends "admin/change_list.html" %}
+{% load admin_list %}
+{% block filters %}
+{% if cl.has_filters %}
+  <nav class="filterbar" aria-label="Filter records">
+    <i data-lucide="sliders-horizontal"></i>
+    {% for spec in cl.filter_specs %}{% admin_list_filter cl spec %}{% endfor %}
+    {% if cl.has_active_filters %}<a href="{{ cl.clear_all_filters_qs }}">Clear filters</a>{% endif %}
+    {% if cl.is_facets_optional %}{% if cl.add_facets %}<a class="counts" href="{{ cl.remove_facet_link }}">Hide counts</a>{% else %}<a class="counts" href="{{ cl.add_facet_link }}">Show counts</a>{% endif %}{% endif %}
+  </nav>
+{% endif %}
+{% endblock %}
+{% block result_list %}
+  {{ block.super }}
+  {% if not cl.result_count %}<div class="blank-records"><i data-lucide="inbox"></i><strong>No matching records</strong>{% if cl.has_active_filters or cl.query %}<a href="{{ request.path }}">Reset search and filters</a>{% endif %}</div>{% endif %}
+{% endblock %}

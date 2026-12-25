@@ -1,0 +1,6 @@
+{% load console %}
+<section class="panel trend">
+  <div class="panelhead"><h2>Collections</h2><div class="legend"><span>Captured</span><span>Refunded</span></div></div>
+  <div class="plot"><canvas id="trend" role="img" aria-label="Captured and refunded amounts by order date, {{ start }} through {{ end }}"></canvas></div>
+  {{ trend|json_script:"trend-data" }}
+</section>

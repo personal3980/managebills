@@ -1,0 +1,4 @@
+<div class="pager"><span>{{ results.paginator.count }} result{{ results.paginator.count|pluralize }}</span>
+{% if results.has_previous %}<a href="{% querystring page=results.previous_page_number %}">Previous</a>{% endif %}
+Page {{ results.number }} of {{ results.paginator.num_pages }}
+{% if results.has_next %}<a href="{% querystring page=results.next_page_number %}">Next</a>{% endif %}</div>

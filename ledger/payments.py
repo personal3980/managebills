@@ -40,6 +40,8 @@ def start_order(client, plan, *, first_purchase):
     if not client.active or client.demo_until or client.purchase_needed != first_purchase:
         raise ValueError("This account has changed. Refresh the page.")
     latest = current_orders().filter(client=client).order_by("-pk").first()
+    if latest and latest.status == "held":
+        raise ValueError("Your last payment needs staff review. Please do not pay again.")
     if latest and latest.status in ("pending", "failed", "authorized"):
         reconcile(latest)
         if latest.status in ("paid", "authorized"):
@@ -115,9 +117,9 @@ def record_event(payment, entity, event_id=None):
         event_id=event_id or f"{kind}-{payment_id}",
         defaults={"payment": payment, "kind": kind},
     )
-    if not created or payment.status in ("paid", "refunded", "disputed", "lost"):
+    if not created or payment.status in ("paid", "held", "refunded", "disputed", "lost"):
         return
-    if status != "captured" and payment.status == "superseded":
+    if status != "captured" and payment.status in ("superseded", "rejected"):
         return
     if (
         payment.status == "authorized"
@@ -125,7 +127,11 @@ def record_event(payment, entity, event_id=None):
         and payment_id != payment.razorpay_payment_id
     ):
         return
-    payment.status = "paid" if status == "captured" else status
+    if status == "captured" and payment.status == "rejected":
+        # An already open checkout can settle after a local rejection. Flag it for refund.
+        payment.status = "held"
+    else:
+        payment.status = "paid" if status == "captured" else status
     payment.razorpay_payment_id = payment_id
     payment.save(update_fields=["status", "razorpay_payment_id", "updated"])
     if (
@@ -303,7 +309,7 @@ def update_refund(payment, entity):
 def adjust(payment, *, refunded=None, dispute=None, reference=""):
     client = Client.objects.select_for_update().get(pk=payment.client_id)
     payment.refresh_from_db()
-    if payment.status not in ("paid", "refunded", "lost", "disputed"):
+    if payment.status not in ("paid", "held", "refunded", "lost", "disputed"):
         raise ValueError("No captured payment")
     if refunded is not None:
         if refunded <= payment.refunded_cents:
@@ -319,17 +325,20 @@ def adjust(payment, *, refunded=None, dispute=None, reference=""):
     PaymentEvent.objects.get_or_create(
         event_id=f"{payment.pk}-{kind}-{reference}", defaults={"payment": payment, "kind": kind}
     )
+    rejected = payment.reviews.filter(action="reject", state="completed").exists()
     if payment.refunded_cents == int(payment.amount * 100):
         payment.status = "refunded"
     elif payment.dispute_status == "lost":
         payment.status = "lost"
     elif payment.dispute_status not in ("", "won"):
         payment.status = "disputed"
+    elif rejected:
+        payment.status = "held"
     else:
         payment.status = "paid"
     payment.save(update_fields=["status", "dispute_status", "refunded_cents", "updated"])
     # Revert to an earlier valid purchase where possible. Never delete the books.
-    if client.access_mode == ("test" if payment.test_mode else "live"):
+    if client.access_mode == ("test" if payment.test_mode else "live") and not rejected:
         eligible = current_orders().filter(client=client, status="paid").order_by("-pk").first()
         client.requires_purchase = eligible is None
         client.plan = eligible.plan if eligible else None

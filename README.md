@@ -25,11 +25,21 @@ docker compose exec web python manage.py enroll_admin_mfa YOUR_ADMIN_USERNAME
 
 Use a private terminal. Enter the administrator password, add the displayed setup key as a time-based entry in your authenticator app and confirm the six-digit code. Use the next code at [Django admin](http://127.0.0.1:8000/admin/). Each administrator needs a separate authenticator. Store recovery information securely. Enrollment refuses to replace an existing device. Restrict Docker and shell access to trusted operators.
 
+### CAPTCHA on sign-in and account creation
+
+CAPTCHA is required for customer sign-in, customer registration, admin sign-in, and the staff-only **Add user** and **Add client** forms. No public admin registration is available. Admin MFA and login throttling remain in effect. The standalone demo button is unchanged.
+
+- **Local development** works with both Turnstile keys blank. Enter the six digits in the image, use the speaker for an audio version, or refresh the code without retyping the form. Each challenge expires after five minutes. A submission consumes it even when the answer or password is incorrect.
+- **Public hosting** requires a [Cloudflare Turnstile widget](https://developers.cloudflare.com/turnstile/get-started/). In the [Cloudflare dashboard](https://dash.cloudflare.com/), create a Managed widget and allow only your production hostname. Save its site key in `TURNSTILE_SITE_KEY` and its private secret in `TURNSTILE_SECRET_KEY` in the server's private `.env`. Restart with the public hostname. Never put the secret in HTML or Git.
+- The server validates the provider response, hostname, form action and browser-bound challenge, and rejects a replay. A failed verification or provider outage blocks the submission. The public service refuses to start with missing or standard test keys. Keep the client browser and server able to reach `challenges.cloudflare.com`.
+
+CAPTCHA reduces automated submissions. It cannot guarantee that every user is human. Keep rate limits, email verification, MFA and AI spending caps active.
+
 ### EC2 and production
 
 Point a DNS name at EC2, allow inbound TCP 80 and 443 and keep 8000, 3306 and 3307 private. The public Compose file routes HTTP to HTTPS through Caddy. The web process listens on port 8000 internally. The host argument now selects the secure public deployment and must be a DNS name with a valid certificate. Do not expose the local profile to the Internet. Use a separate production installation with its own credentials and database. Use an x86-64 EC2 instance for the official ClamAV container. Allocate memory for ClamAV, the application and MySQL. The local profile supports Apple Silicon.
 
-1. Create a private `.env` from [example.env](example.env) in the production checkout. The launcher fills empty installation secrets. Keep it outside version control. Use a fresh OpenAI project key if enabling AI.
+1. Create a private `.env` from [example.env](example.env) in the production checkout. The launcher fills empty installation secrets. Keep it outside version control. Configure the two Turnstile keys as described above. Use a fresh OpenAI project key if enabling AI.
 2. Configure `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` and `DEFAULT_FROM_EMAIL` for STARTTLS. Production requires email verification before first purchase. The local sandbox skips email delivery when there is no SMTP host.
 3. Use live Razorpay keys and the matching live webhook secret, or leave all three fields blank to disable payments. Never promote the sandbox database. Add a live plan through admin.
 4. Run `./start.sh bills.example.com` with your hostname. Caddy obtains and renews certificates. The upload scanner must be ready before files will be accepted. The production web service trusts forwarded headers only from the configured proxy address. If changing the dedicated proxy subnet, update both addresses in `docker-compose.public.yml`.
@@ -126,9 +136,31 @@ Docker seeds Starter (INR 499), Professional (INR 999) and Business (INR 1,999) 
 
 Admin can filter clients by **Requires purchase**. Existing clients and accounts created directly by admin keep their original access rules. Manual deactivation always blocks workspace access. Demo records stay separate from new accounts.
 
+## Admin dashboard
+
+Open [ManageBills Admin](http://127.0.0.1:8000/admin/) with an enrolled staff account. The Docker launcher applies migration `0014_payment_review` on startup. For native Python run `python manage.py migrate` before starting the web server.
+
+- **Dashboard** shows current permanent clients, clients by plan, payment totals, activity and orders needing review. The mode badge identifies the connected gateway. Select the reporting mode and currency separately. No demo workspaces are included.
+- **Search** opens with Command+K or Ctrl+K. Look up a business, owner, plan, document, bill or Razorpay reference. Results respect staff permissions.
+- **Reports** filters purchases by the order creation date in the application's time zone. The maximum custom period is 366 days. Net collections subtract confirmed refunds and lost disputes from captured amounts, before gateway fees. A subsequent refund updates the original order's period. The figures are not bank settlement reports. Use **Export CSV** for individual transactions or **Print / PDF** for the summary.
+- **Payments** supports sorting, search and status filters. Select **Needs review** to find authorizations, disputed orders, payments captured after rejection and unresolved staff actions. Open a row to see the gateway timeline and review history. The register and exports use a single currency and mode at a time.
+
+### Payment decisions
+
+Assign **Can view payment** plus the specific permission needed in **Groups** or **Users**. The two additional permissions appear under **Payment review**. Viewing the gateway timeline requires **Can view payment event**. The audit log requires **Can view log entry**. Superusers have all these permissions.
+
+| Control | Effect |
+| --- | --- |
+| Sync with Razorpay | Check the gateway for current payment or refund status. A verified capture can activate the purchased plan. |
+| Approve | Requires `ledger.review_payment`. Captures the original amount of a bank-authorized order. Pending orders must first be authorized. Razorpay auto-capture can complete orders without a manual step. Use [manual capture settings](https://razorpay.com/docs/payments/payments/capture-settings/) if the business needs manual review. |
+| Reject | Requires `ledger.review_payment`. Closes an unpaid checkout locally. It cannot void a bank authorization or return money. Any later capture is held for review without granting the plan. |
+| Refund | Requires `ledger.refund_payment`. Sends a full or partial refund to the original payment method. A complete refund restores the previous eligible paid plan or requires a new purchase. Client books are preserved. |
+
+Confirm the amount and provide a reason. Staff decisions record the operator, amount, time, reason and outcome. A timeout leaves an unresolved request. **Sync with Razorpay** before retrying. A refund retry reuses the original amount and [Razorpay idempotency key](https://razorpay.com/docs/api/refunds/create-normal/). Never start a second refund from a different system while the first is uncertain. Payment amounts, IDs and provider states cannot be directly edited.
+
 ## Manage clients
 
-Go to [Django admin](http://127.0.0.1:8000/admin/) with the superuser account.
+Open **Clients** in the admin sidebar. Select rows to reveal bulk actions.
 
 1. Add a user without staff or superuser permissions.
 2. Add a **Client**. Choose that user as owner, set a business name, currency and fiscal start month. One owner maps to one client workspace. The default is INR with an April start and Asia/Kolkata time.
@@ -334,6 +366,7 @@ The Django suite requires permission to create and drop a separate `test_manageb
 | `ledger/models.py`, `ledger/migrations/` | MySQL schema and constraints |
 | `ledger/views.py`, `ledger/access.py`, `ledger/admin.py` | Authenticated operations, session isolation and administration |
 | `ledger/payments.py`, `ledger/razorpay.py` | Razorpay Checkout and signed payment events |
+| `ledger/console.py`, `ledger/payment_review.py`, `templates/admin/` | Admin dashboard, reports and payment decisions |
 | `ledger/services/imports.py`, `jobs.py`, `ai.py`, `vectors.py` | Extraction, batch validation and indexing |
 | `ledger/services/entries.py`, `voice.py`, `static/assistant.js`, `static/voice.js` | Typed and spoken messages, draft review and voucher posting |
 | `ledger/services/assistant.py`, `questions.py`, `books.py`, `actions.py`, `reports.py` | Retrieval, ledger math and PDF generation |

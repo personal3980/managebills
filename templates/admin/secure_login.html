@@ -1,0 +1,25 @@
+{% extends "admin/login.html" %}
+{% block extrahead %}{{ block.super }}<link rel="icon" type="image/svg+xml" href="/static/logo.svg">{% endblock %}
+{% block content %}
+  {% if form.errors %}<div class="errornote" role="alert">
+    {% for error in form.non_field_errors %}{{ error }}{% empty %}Check the fields below.{% endfor %}
+  </div>{% endif %}
+  <div id="content-main">
+    <form action="{{ app_path }}" method="post" id="login-form">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ next }}">
+      <div class="form-row">{{ form.username.errors }}{{ form.username.label_tag }}{{ form.username }}</div>
+      <div class="form-row">{{ form.password.errors }}{{ form.password.label_tag }}{{ form.password }}</div>
+      {% if form.get_user and form.otp_device.field.widget.choices|length > 1 %}
+        <div class="form-row">{{ form.otp_device.errors }}{{ form.otp_device.label_tag }}{{ form.otp_device }}</div>
+      {% endif %}
+      <div class="form-row">
+        {{ form.otp_token.errors }}
+        <label for="id_otp_token" class="required">Authenticator code</label>
+        <input type="text" name="otp_token" id="id_otp_token" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
+      </div>
+      {% include "registration/captcha.html" with challenge=form.challenge %}
+      <div class="submit-row"><input type="submit" value="Log in"></div>
+    </form>
+  </div>
+{% endblock %}

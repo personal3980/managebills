@@ -1,13 +1,94 @@
-from django.contrib import admin
+import calendar
 
+from django import forms
+from django.contrib import admin
+from django.contrib.auth.admin import UserAdmin
+from django.contrib.auth.models import User
+from django.urls import reverse
+from django.utils.html import format_html
+
+from . import console
+from .captcha import CaptchaForm
 from .models import Bill, Client, Document, JournalEntry, Operation, Payment, PaymentEvent, Plan
+from .templatetags.console import initials, major
 
 admin.site.site_header = "ManageBills administration"
 
 
+class CheckCreation:
+    def get_form(self, request, obj=None, **kwargs):
+        base = super().get_form(request, obj, **kwargs)
+        if obj is not None:
+            return base
+
+        class CheckedForm(CaptchaForm, base):
+            captcha_action = self.captcha_action
+
+        CheckedForm.request = request
+        return CheckedForm
+
+
+admin.site.unregister(User)
+
+
+@admin.register(User)
+class SecureUserAdmin(CheckCreation, UserAdmin):
+    captcha_action = "admin_user"
+    add_form_template = "admin/secure_add_user.html"
+
+
 @admin.register(Client)
-class ClientAdmin(admin.ModelAdmin):
-    list_display = ["name", "owner", "plan", "currency", "active", "requires_purchase"]
+class ClientAdmin(CheckCreation, admin.ModelAdmin):
+    captcha_action = "admin_client"
+    add_form_template = "admin/secure_add_client.html"
+    list_display = ["business", "plan", "currency", "access", "fiscal_start", "closed_through"]
+
+    @admin.display(description="Client", ordering="name")
+    def business(self, obj):
+        return format_html(
+            '<span class="person"><span class="avatar">{}</span><span>{}<small>{}</small></span></span>',
+            initials(obj.name),
+            obj.name,
+            obj.owner or "Unassigned",
+        )
+
+    @admin.display(description="Year starts", ordering="fiscal_month")
+    def fiscal_start(self, obj):
+        return calendar.month_name[obj.fiscal_month]
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        if db_field.name == "fiscal_month":
+            kwargs["widget"] = forms.Select(choices=list(enumerate(calendar.month_name))[1:])
+            kwargs["label"] = "Year starts in"
+        return super().formfield_for_dbfield(db_field, request, **kwargs)
+
+    list_select_related = ["owner", "plan"]
+    list_per_page = 20
+    fieldsets = [
+        ("Workspace", {"fields": ("name", "owner", "currency")}),
+        (
+            "Plan and access",
+            {
+                "fields": ("active", "plan", "requires_purchase"),
+                "description": "Deactivating a client blocks access and preserves their data. Purchases require a verified payment.",
+            },
+        ),
+        (
+            "Financial year",
+            {
+                "fields": ("fiscal_month", "closed_through"),
+                "description": "Choose the first month of the year. Closing a financial year cannot be undone.",
+            },
+        ),
+    ]
+
+    @admin.display(description="Access", ordering="active")
+    def access(self, obj):
+        status = "Active" if obj.available else "Awaiting purchase" if obj.active else "Inactive"
+        return format_html(
+            '<span class="badge {}">{}</span>', "paid" if obj.available else "pending", status
+        )
+
     list_filter = ["active", "requires_purchase", "plan"]
     search_fields = ["name", "owner__username"]
     actions = ["activate", "deactivate"]
@@ -44,7 +125,56 @@ class ClientAdmin(admin.ModelAdmin):
 
 @admin.register(Plan)
 class PlanAdmin(admin.ModelAdmin):
-    list_display = ["name", "price", "currency", "test_only", "active"]
+    list_display = [
+        "name",
+        "price",
+        "currency",
+        "daily_budget",
+        "monthly_budget",
+        "availability",
+        "active",
+    ]
+
+    @admin.display(description="Daily AI limit", ordering="daily_ai_cents")
+    def daily_budget(self, obj):
+        return f"${major(obj.daily_ai_cents):,.2f}"
+
+    @admin.display(description="Monthly AI limit", ordering="monthly_ai_cents")
+    def monthly_budget(self, obj):
+        return f"${major(obj.monthly_ai_cents):,.2f}"
+
+    @admin.display(description="Availability", ordering="test_only")
+    def availability(self, obj):
+        return format_html(
+            '<span class="mode {}">{}</span>',
+            "test" if obj.test_only else "live",
+            "Test only" if obj.test_only else "Standard",
+        )
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        if db_field.name in ("daily_ai_cents", "monthly_ai_cents"):
+            kwargs["label"] = db_field.name.split("_")[0].title() + " AI limit (US cents)"
+        return super().formfield_for_dbfield(db_field, request, **kwargs)
+
+    list_filter = ["active", "test_only"]
+    ordering = ["price"]
+    search_fields = ["name"]
+    fieldsets = [
+        (
+            "Plan details",
+            {
+                "fields": ("name", "price", "currency", "active", "test_only"),
+                "description": "Price changes apply to new checkouts. Existing orders keep their original amount.",
+            },
+        ),
+        (
+            "AI spending limits",
+            {
+                "fields": ("daily_ai_cents", "monthly_ai_cents"),
+                "description": "Enter amounts in US cents per client. Zero disables AI.",
+            },
+        ),
+    ]
     list_editable = ["price", "active"]
 
 
@@ -52,6 +182,8 @@ class PlanAdmin(admin.ModelAdmin):
 class JournalAdmin(admin.ModelAdmin):
     list_display = ["client", "date", "time", "debit", "credit", "amount", "memo"]
     list_filter = ["date"]
+    search_fields = ["memo", "client__name"]
+    ordering = ["-date", "-time"]
 
     def get_queryset(self, request):
         return super().get_queryset(request).filter(client__demo_until__isnull=True)
@@ -69,6 +201,8 @@ class JournalAdmin(admin.ModelAdmin):
 
 
 class ReadOnly(admin.ModelAdmin):
+    list_per_page = 20
+    list_select_related = True
     client_path = "client"
 
     def get_queryset(self, request):
@@ -90,27 +224,29 @@ class ReadOnly(admin.ModelAdmin):
 
 @admin.register(Payment)
 class PaymentAdmin(ReadOnly):
-    list_display = [
-        "client",
-        "plan",
-        "amount",
-        "currency",
-        "status",
-        "test_mode",
-        "refunded_cents",
-        "dispute_status",
-        "razorpay_order_id",
-        "razorpay_payment_id",
-        "updated",
-    ]
-    list_filter = ["status", "test_mode", "plan"]
-    search_fields = ["razorpay_order_id", "razorpay_payment_id", "legacy_reference", "client__name"]
+    def changelist_view(self, request, extra_context=None):
+        return console.payments(request)
+
+    def change_view(self, request, object_id, form_url="", extra_context=None):
+        return console.payment_detail(request, object_id)
 
 
 @admin.register(PaymentEvent)
 class EventAdmin(ReadOnly):
     client_path = "payment__client"
-    list_display = ["event_id", "kind", "payment_id", "created"]
+    list_display = ["kind", "order", "event_id", "created"]
+    search_fields = ["event_id", "kind", "payment__client__name"]
+    ordering = ["-created"]
+
+    @admin.display(description="Payment", ordering="payment_id")
+    def order(self, obj):
+        return format_html(
+            '<a href="{}">#{} · {}</a>',
+            reverse("admin:ledger_payment_change", args=[obj.payment_id]),
+            obj.payment_id,
+            obj.payment.client,
+        )
+
     list_filter = ["kind"]
 
 
@@ -123,7 +259,8 @@ class DocumentAdmin(ReadOnly):
 @admin.register(Bill)
 class BillAdmin(ReadOnly):
     client_path = "party__client"
-    list_display = ["number", "party", "kind", "total", "issued", "due", "indexed"]
+    list_filter = ["kind", "category", "issued"]
+    list_display = ["number", "party", "kind", "total", "issued", "due", "category"]
     search_fields = ["number", "party__name", "party__client__name"]
 
 

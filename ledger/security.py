@@ -122,10 +122,15 @@ class Protection:
         response = self.get_response(request)
         checkout = request.path.startswith("/pay/")
         gateway = " https://*.razorpay.com" if checkout else ""
+        check = (
+            " https://challenges.cloudflare.com"
+            if settings.TURNSTILE_SITE_KEY and getattr(request, "captcha_page", False)
+            else ""
+        )
         response["Content-Security-Policy"] = (
-            f"default-src 'self'; script-src 'self' 'nonce-{request.nonce}'{gateway}; "
+            f"default-src 'self'; script-src 'self' 'nonce-{request.nonce}'{gateway}{check}; "
             f"style-src 'self' 'unsafe-inline'; img-src 'self' data:{gateway}; "
-            f"connect-src 'self'{gateway}; frame-src 'self'{gateway}; "
+            f"connect-src 'self'{gateway}; frame-src 'self'{gateway}{check}; "
             "font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
         )
         response["Permissions-Policy"] = "camera=(), geolocation=(), microphone=(self)"

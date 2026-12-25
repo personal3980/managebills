@@ -25,7 +25,7 @@ from ledger.secure_files import convert
 from ledger.security import consume
 from ledger.services import demo, demo_budget, imports, jobs
 
-from .base import LedgerCase, audio_fixture
+from .base import LedgerCase, audio_fixture, post_with_captcha
 from .test_onboarding import FORM
 from .test_payments import attempt, signature
 
@@ -46,16 +46,23 @@ class AdminSecurity(TestCase):
         self.assertEqual(self.client.get("/admin/").status_code, 302)
         self.client.logout()
         device = TOTPDevice.objects.create(user=self.staff, name="phone")
-        self.assertContains(self.client.post("/admin/login/", self.login), "otp_token")
+        self.assertContains(
+            post_with_captcha(self.client, "/admin/login/", self.login), "otp_token"
+        )
         token = f"{totp(device.bin_key):06d}"
-        response = self.client.post(
-            "/admin/login/", self.login | {"otp_token": token, "otp_device": device.persistent_id}
+        response = post_with_captcha(
+            self.client,
+            "/admin/login/",
+            self.login | {"otp_token": token, "otp_device": device.persistent_id},
         )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self.client.get("/admin/").status_code, 200)
         self.client.logout()
         self.assertEqual(
-            self.client.post("/admin/login/", self.login | {"otp_token": token}).status_code, 200
+            post_with_captcha(
+                self.client, "/admin/login/", self.login | {"otp_token": token}
+            ).status_code,
+            200,
         )
 
     def test_enroll_from_private_terminal(self):
@@ -104,7 +111,7 @@ class AdminSecurity(TestCase):
         EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
     )
     def test_verify_email_before_checkout_and_expire_code(self):
-        self.assertRedirects(self.client.post("/signup/", FORM), "/verify-email/")
+        self.assertRedirects(post_with_captcha(self.client, "/signup/", FORM), "/verify-email/")
         self.assertRedirects(self.client.get("/purchase/"), "/verify-email/")
         code = re.search(r"\d{6}", mail.outbox[-1].body)[0]
         self.assertNotEqual(EmailChallenge.objects.get().digest, code)

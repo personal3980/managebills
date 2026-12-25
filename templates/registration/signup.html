@@ -21,6 +21,7 @@
         {% endfor %}
       </div>
       <small>Use at least 8 characters for your password. Avoid common words and personal details.</small>
+      {% include "registration/captcha.html" with challenge=form.challenge %}
       <button class="full primary" type="submit">Create account &amp; continue <i data-lucide="arrow-right"></i></button>
     </form>
   </section>

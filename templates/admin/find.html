@@ -1,0 +1,5 @@
+{% extends "admin/workspace.html" %}
+{% block desk %}
+<div class="heading"><h1>Search results for “{{ q }}”</h1></div>
+<section class="panel">{% for kind,name,pk,url in matches %}<a class="event" href="{{ url }}"><span class="tile violet"><i data-lucide="search"></i></span><span>{{ name }}<small>{{ kind }} #{{ pk }}</small></span><i data-lucide="chevron-right"></i></a>{% empty %}<p class="empty">No matching records. Try a client, plan, bill number or payment ID.</p>{% endfor %}</section>
+{% endblock %}

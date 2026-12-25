@@ -1,0 +1,46 @@
+{% extends "admin/base.html" %}
+{% load static console %}
+{% block title %}{{ title }} · ManageBills Admin{% endblock %}
+{% block dark-mode-vars %}{% endblock %}
+{% block responsive %}
+  {{ block.super }}
+  <link rel="icon" href="{% static 'logo.svg' %}">
+  <link rel="stylesheet" href="{% static 'console.css' %}">
+  <script defer src="{% static 'vendor/lucide.min.js' %}"></script>
+  <script defer src="{% static 'console.js' %}"></script>
+{% endblock %}
+{% block header %}
+{% if has_permission %}
+<aside class="rail" id="rail">
+  <a class="wordmark" href="{% url 'admin:index' %}"><img src="{% static 'logo.svg' %}" alt="">ManageBills</a>
+  <nav aria-label="Admin navigation">
+    {% for heading, links in navigation %}
+      <div class="group-name">{{ heading }}</div>
+      {% for link in links %}<a href="{{ link.url }}" {% if link.active %}aria-current="page"{% endif %}><i data-lucide="{{ link.icon }}"></i>{{ link.name }}</a>{% endfor %}
+    {% endfor %}
+  </nav>
+  <div class="rail-end"><i data-lucide="shield-check"></i> Admin workspace</div>
+</aside>
+<button class="backdrop" type="button" aria-label="Close menu"></button>
+<header class="topbar">
+  <button id="rail-toggle" class="bare" aria-label="Toggle menu" aria-controls="rail"><i data-lucide="panel-left"></i></button>
+  <form class="global-search" method="get" action="{% url 'admin:find' %}" role="search">
+    <i data-lucide="search"></i><input type="search" name="q" required maxlength="100" placeholder="Search across ManageBills" aria-label="Search across ManageBills" {% if matches != None %}value="{{ q }}"{% endif %}>
+    <kbd>⌘ K</kbd>
+  </form>
+  <div class="top-end">
+    <span class="mode {{ gateway_mode|lower }}"><b></b>{{ gateway_mode }}{% if gateway_mode != "Offline" %} mode{% endif %}</span>
+    <details class="account">
+      <summary><span class="avatar">{{ user.username|initials }}</span><span>{{ user.get_short_name|default:user.username }}<small>{% if user.is_superuser %}Administrator{% else %}Staff{% endif %}</small></span><i data-lucide="chevron-down"></i></summary>
+      <div>
+        <a href="{% url 'admin:password_change' %}"><i data-lucide="key-round"></i>Change password</a>
+        <form method="post" action="{% url 'admin:logout' %}">{% csrf_token %}<button><i data-lucide="log-out"></i>Sign out</button></form>
+      </div>
+    </details>
+  </div>
+</header>
+{% else %}<header class="login-brand"><img src="{% static 'logo.svg' %}" width="35" alt=""> ManageBills <span>Admin</span></header>{% endif %}
+{% endblock %}
+{% block nav-breadcrumbs %}{% if opts and not cl %}<div class="mb-back"><a href="{% url 'admin:index' %}">Dashboard</a> / {% if has_view_permission %}<a href="{% url 'admin:'|add:opts.app_label|add:'_'|add:opts.model_name|add:'_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>{% else %}{{ opts.verbose_name|capfirst }}{% endif %}</div>{% endif %}{% endblock %}
+{% block content_title %}<h1>{% if cl %}{% if opts.model_name == 'journalentry' %}Journal entries{% elif opts.model_name == 'totpdevice' %}Authenticators{% elif opts.model_name == 'operation' %}Bill activity{% else %}{{ opts.verbose_name_plural|capfirst }}{% endif %}{% elif original and opts.model_name == "client" or original and opts.model_name == "plan" %}{{ original }}{% else %}{{ title }}{% endif %}</h1>{% endblock %}
+{% block content_subtitle %}{% endblock %}

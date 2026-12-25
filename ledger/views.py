@@ -6,6 +6,7 @@ from datetime import date
 from django.conf import settings
 from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.views import LoginView
 from django.core.exceptions import ValidationError
 from django.db.models import Max, Min
@@ -18,6 +19,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from . import razorpay
 from .access import current_client, workspace
+from .captcha import CaptchaForm
 from .models import Bill, Client, ImportJob, JournalEntry, Operation, Payment
 from .payments import offered_plans
 from .services import (
@@ -54,7 +56,13 @@ def set_budget_cookie(response, key, **lifetime):
     )
 
 
+class CustomerLogin(CaptchaForm, AuthenticationForm):
+    captcha_action = "signin"
+
+
 class SignInView(LoginView):
+    authentication_form = CustomerLogin
+
     def get(self, request, *args, **kwargs):
         response = super().get(request, *args, **kwargs)
         # Concurrent first clicks from the same login page share one allowance.
@@ -92,7 +100,12 @@ def home(request):
             return redirect("/admin/")
         if request.user.is_authenticated:
             logout(request)
-            return render(request, "registration/login.html", {"inactive": True}, status=403)
+            return render(
+                request,
+                "registration/login.html",
+                {"inactive": True, "form": CustomerLogin(request=request)},
+                status=403,
+            )
         return redirect("login")
     today, year, years = fiscal_years(client)
     thread = request.session.get("thread", {})

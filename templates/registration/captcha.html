@@ -1,0 +1,27 @@
+{% load static %}
+<link rel="stylesheet" href="{% static 'captcha.css' %}">
+<div class="mb-check" data-challenge="{{ challenge.action }}">
+  <input type="hidden" name="captcha_ticket" value="{{ challenge.ticket }}">
+  {% if challenge.sitekey %}
+    <div class="cf-turnstile" data-sitekey="{{ challenge.sitekey }}" data-action="{{ challenge.action }}"
+         data-cdata="{{ challenge.binding }}" data-size="flexible" data-retry="auto" data-refresh-expired="auto"></div>
+    <noscript>Enable JavaScript to complete the security check.</noscript>
+    <script nonce="{{ request.nonce }}" src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+  {% else %}
+    <label for="captcha-code">Security check <span>Enter the six digits</span></label>
+    <div class="mb-check-row">
+      <img alt="Six-digit security code. Use the listen button for audio." src="data:image/png;base64,{{ challenge.image }}" width="214" height="64">
+      <button type="button" data-listen aria-label="Listen to code" title="Listen to code">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/></svg>
+      </button>
+      <button type="button" data-refresh="{{ challenge.refresh }}" aria-label="Get a new code" title="Get a new code">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4v6h-6M3 20v-6h6M20 9a8.5 8.5 0 0 0-16-1M4 15a8.5 8.5 0 0 0 16 1"/></svg>
+      </button>
+    </div>
+    <audio preload="none" src="{{ challenge.audio }}"></audio>
+    <input id="captcha-code" type="text" name="captcha_code" inputmode="numeric" maxlength="6"
+           minlength="6" pattern="[0-9]{6}" autocomplete="off" required aria-describedby="captcha-status">
+    <span id="captcha-status" role="status"></span>
+    <script src="{% static 'captcha.js' %}" defer></script>
+  {% endif %}
+</div>

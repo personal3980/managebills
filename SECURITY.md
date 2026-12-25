@@ -11,7 +11,7 @@ See [setup and recovery](README.md) before changing credentials, installing a se
 | 03 | Database passwords | Independent project credentials. Root has no place in the web service. Existing hosts need account rotation before switching configuration. Shared native MySQL administration remains the host owner's responsibility. |
 | 04 | Payment separation | Access records capture the payment environment. Historical sandbox purchases cannot grant production access. Keep installations separate. |
 | 05 | Staff permissions | Activation and deactivation require change permission on the action and handler. Each change is logged. |
-| 06 | Login abuse | MySQL rate counters cover account and network attempts, including the Django admin. |
+| 06 | Login abuse | MySQL rate counters cover account and network attempts. Sign-in and account creation require one-use CAPTCHA tickets. Production verifies Cloudflare Turnstile results server-side. Configure both keys and restrict the widget hostname. |
 | 07 | Admin MFA | A verified TOTP device is mandatory. Enroll each staff member from a trusted terminal before using admin. |
 | 08 | Demo costs | A signed anonymous identity shares the $0.20 allowance. Daily network and global limits cover new identities. Anonymous sessions cannot establish unique people. |
 | 09 | Customer costs | Per-plan day and month allowances and a shared ceiling apply to chat, extraction, indexing and voice. Monitor pricing changes and provider-side spend. |

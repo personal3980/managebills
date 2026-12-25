@@ -10,6 +10,10 @@
     <p class="signup-notice" role="status">Your account is saved. Checkout is currently unavailable. Sign in later to complete your purchase.</p>
   {% elif latest.status == 'failed' or latest.status == 'expired' %}
     <p class="signup-notice" role="status">Your last checkout {{ latest.status }}. You can try again below.</p>
+  {% elif latest.status == 'rejected' %}
+    <p class="signup-notice" role="status">The administrator closed your last checkout. If your bank shows a charge, contact support before paying again.</p>
+  {% elif latest.status == 'held' %}
+    <p class="signup-notice" role="status">A payment arrived after your checkout closed. The team needs to review it. Please do not pay again.</p>
   {% elif state == 'cancel' %}
     <p class="signup-notice" role="status">Checkout cancelled. Your account is saved. Choose a plan to continue.</p>
   {% elif latest.status == 'authorized' %}
@@ -28,7 +32,7 @@
       <input type="hidden" name="plan" value="{{ plan.pk }}">
       <input type="hidden" name="quote" value="{{ plan.currency }} {{ plan.price|floatformat:'2u' }}">
       <div><strong>{{ plan.name }}</strong><small>{{ plan.currency }} {{ plan.price|floatformat:"2g" }}</small></div>
-      <button class="primary" type="submit" aria-label="Purchase {{ plan.name }}" {% if not configured or latest.status == 'authorized' %}disabled{% endif %}>
+      <button class="primary" type="submit" aria-label="Purchase {{ plan.name }}" {% if not configured or latest.status == 'authorized' or latest.status == 'held' %}disabled{% endif %}>
         {% if latest.plan_id == plan.pk and latest.status == 'pending' %}Resume{% else %}Purchase{% endif %} <i data-lucide="arrow-up-right"></i>
       </button>
     </form>

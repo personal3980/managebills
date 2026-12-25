@@ -3,7 +3,7 @@ from datetime import timedelta
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
-from ledger import payments, razorpay
+from ledger import payment_review, payments, razorpay
 
 
 class Command(BaseCommand):
@@ -16,14 +16,24 @@ class Command(BaseCommand):
         orders = (
             payments.current_orders()
             .filter(
-                status__in=["pending", "authorized", "failed", "superseded", "paid", "disputed"],
+                status__in=[
+                    "pending",
+                    "authorized",
+                    "failed",
+                    "superseded",
+                    "paid",
+                    "disputed",
+                    "refunded",
+                    "rejected",
+                    "held",
+                ],
                 updated__gte=timezone.now() - timedelta(days=90),
             )
             .order_by("updated")
         )
         for payment in orders.iterator():
             try:
-                payments.reconcile(payment)
+                payment_review.sync(payment)
             except (razorpay.GatewayError, ValueError):
                 failures.append(payment.pk)
         if failures:

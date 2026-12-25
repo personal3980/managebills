@@ -17,6 +17,8 @@ def main():
         command = sys.argv[1]
         if command == "test":
             os.environ.update(
+                TURNSTILE_SITE_KEY="",
+                TURNSTILE_SECRET_KEY="",
                 OPENAI_CHAT_API_KEY="",
                 RAZORPAY_KEY_ID="",
                 RAZORPAY_KEY_SECRET="",

@@ -1,0 +1,17 @@
+{% load console %}
+<section class="metrics" aria-label="Summary">
+  <article class="panel metric"><div><span class="tile violet"><i data-lucide="wallet"></i></span>Net collections</div>
+    <strong>{{ totals.net|amount:currency }}</strong><small>{{ totals.gross|amount:currency }} captured</small>
+  </article>
+  <a class="panel metric" href="{% url 'admin:ledger_payment_changelist' %}?{{ params }}"><div><span class="tile blue"><i data-lucide="credit-card"></i></span>Payments</div>
+    <strong>{{ totals.count }}</strong><small>{{ totals.paid }} captured · {{ totals.awaiting }} pending</small></a>
+  {% if clients != None %}
+    <a class="panel metric" href="{% url 'admin:ledger_client_changelist' %}"><div><span class="tile green"><i data-lucide="users"></i></span>Active clients</div>
+    <strong>{{ active }}</strong><small>{{ clients }} total client{{ clients|pluralize }} today</small></a>
+  {% else %}
+    <article class="panel metric"><div><span class="tile green"><i data-lucide="circle-check"></i></span>Captured</div><strong>{{ totals.gross|amount:currency }}</strong><small>{{ totals.paid }} payment{{ totals.paid|pluralize }}</small></article>
+  {% endif %}
+  <article class="panel metric"><div><span class="tile amber"><i data-lucide="undo-2"></i></span>Refunds</div>
+    <strong>{{ totals.refunds|amount:currency }}</strong><small>{{ totals.losses|amount:currency }} in dispute losses</small>
+  </article>
+</section>

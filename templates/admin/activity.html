@@ -1,0 +1,9 @@
+{% extends "admin/workspace.html" %}
+{% block desk %}
+<div class="heading"><h1>Audit log</h1></div>
+<section class="panel">
+<form class="filters"><label class="flexinput"><i data-lucide="search"></i><input name="q" aria-label="Search history" placeholder="Search by user, record or change" value="{{ q }}"></label><button class="cta">Search</button></form>
+{% for log in results %}<div class="event"><span class="tile violet"><i data-lucide="history"></i></span><span>{{ log.user.username }} · {{ log.content_type.name|capfirst }} · {{ log.object_repr }}<small>{{ log.action_time|date:"d M Y, H:i:s" }} · {{ log.get_action_flag_display }} · {{ log.get_change_message }}</small></span></div>{% empty %}<p class="empty">No matching admin actions.</p>{% endfor %}
+{% include "admin/pager.html" %}
+</section>
+{% endblock %}

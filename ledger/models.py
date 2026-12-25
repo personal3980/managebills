@@ -222,6 +222,9 @@ class Payment(models.Model):
     created = models.DateTimeField(auto_now_add=True)
     updated = models.DateTimeField(auto_now=True)
 
+    def __str__(self):
+        return f"Payment #{self.pk} · {self.currency} {self.amount}"
+
 
 class PaymentEvent(models.Model):
     payment = models.ForeignKey(Payment, on_delete=models.CASCADE)
@@ -332,3 +335,24 @@ class EmailChallenge(models.Model):
     digest = models.CharField(max_length=64, blank=True)
     expires = models.DateTimeField(null=True)
     verified = models.BooleanField(default=False)
+
+
+class PaymentReview(models.Model):
+    """One staff decision. A stable request ID also protects retries at Razorpay."""
+
+    payment = models.ForeignKey(Payment, related_name="reviews", on_delete=models.PROTECT)
+    request_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    actor = models.CharField(max_length=150)
+    action = models.CharField(max_length=12)
+    reason = models.CharField(max_length=240)
+    amount = models.DecimalField(**money, null=True)
+    refunded_before = models.PositiveBigIntegerField(default=0)
+    state = models.CharField(max_length=16, default="pending")
+    reference = models.CharField(max_length=64, blank=True)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        permissions = [
+            ("review_payment", "Can approve and reject Razorpay orders"),
+            ("refund_payment", "Can issue Razorpay refunds"),
+        ]

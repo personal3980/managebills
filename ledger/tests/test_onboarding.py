@@ -12,6 +12,8 @@ from config.asgi import app
 from ledger import payments, razorpay
 from ledger.models import Client, Payment, Plan
 
+from .base import post_with_captcha
+
 FORM = {
     "username": "new-owner",
     "email": "owner@example.test",
@@ -34,7 +36,7 @@ class SignupTests(TestCase):
             {"password2": "different"},
             {"password1": "password", "password2": "password"},
         ]:
-            result = self.client.post("/signup/", FORM | data)
+            result = post_with_captcha(self.client, "/signup/", FORM | data)
             self.assertTrue(result.context["form"].errors)
             self.assertNotContains(result, FORM["password1"])
         self.assertFalse(get_user_model().objects.exists())
@@ -47,8 +49,10 @@ class SignupTests(TestCase):
         session["thread"] = {"client": 999}
         session.set_expiry(300)
         session.save()
-        response = self.client.post(
-            "/signup/", FORM | {"is_staff": True, "requires_purchase": False, "plan": 1}
+        response = post_with_captcha(
+            self.client,
+            "/signup/",
+            FORM | {"is_staff": True, "requires_purchase": False, "plan": 1},
         )
         self.assertRedirects(response, "/purchase/")
         team = Client.objects.get()
@@ -62,14 +66,14 @@ class SignupTests(TestCase):
         self.assertNotIn("thread", self.client.session)
         self.assertGreater(self.client.session.get_expiry_age(), 1800)
         self.client.logout()
-        self.assertTrue(self.client.post("/signup/", FORM).context["form"].errors)
+        self.assertTrue(post_with_captcha(self.client, "/signup/", FORM).context["form"].errors)
         self.assertEqual(Client.objects.count(), 1)
         self.assertTrue(self.client.login(username=FORM["username"], password=FORM["password1"]))
         self.assertRedirects(self.client.get("/"), "/purchase/")
 
     def test_requires_purchase_blocks_books_and_unconfigured_checkout(self):
         plan = Plan.objects.create(name="Starter", price=499)
-        self.client.post("/signup/", FORM)
+        post_with_captcha(self.client, "/signup/", FORM)
         response = self.client.get("/purchase/")
         self.assertContains(response, "Checkout is currently unavailable")
         self.assertContains(response, "disabled")
@@ -99,7 +103,7 @@ class SignupTests(TestCase):
             self.assertEqual(payments.offered_plans().count(), 2)
         with override_settings(RAZORPAY_KEY_ID="rzp_live_fixture", RAZORPAY_KEY_SECRET="fixture"):
             self.assertFalse(payments.offered_plans().exists())
-            self.client.post("/signup/", FORM)
+            post_with_captcha(self.client, "/signup/", FORM)
             plan = Plan.objects.get(name="Business (Test)")
             self.client.post("/purchase/", {"plan": plan.pk, "quote": "INR 1999.00"})
             self.assertFalse(Payment.objects.exists())
@@ -110,7 +114,7 @@ class FirstPurchaseTests(TestCase):
     def setUp(self):
         self.plan = Plan.objects.create(name="Starter", price=499, test_only=True)
         self.request = {"plan": self.plan.pk, "quote": "INR 499.00"}
-        self.client.post("/signup/", FORM)
+        post_with_captcha(self.client, "/signup/", FORM)
         self.team = Client.objects.get()
         mock = patch("ledger.razorpay.create_order", return_value="order_1")
         self.start = mock.start()

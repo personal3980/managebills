@@ -1,0 +1,32 @@
+{% extends "admin/workspace.html" %}
+{% load console %}
+{% block desk %}
+<div class="heading">
+  <h1>Dashboard</h1>
+  {% if totals %}<div class="controls">{% include "admin/period.html" %}<a class="cta" href="{% url 'admin:reports' %}?{{ params }}"><i data-lucide="chart-no-axes-combined"></i>View reports</a></div>{% endif %}
+</div>
+{% if review_count %}<a class="review-alert" href="{% url 'admin:ledger_payment_changelist' %}?{{ params }}&amp;status=review"><i data-lucide="circle-alert"></i>{{ review_count }} payment{{ review_count|pluralize }} need{{ review_count|pluralize:"s," }} review <i data-lucide="arrow-right"></i></a>{% endif %}
+{% if totals %}{% include "admin/summary.html" %}{% endif %}
+<div class="split {% if clients == None or not totals %}solo{% endif %}">
+  {% if totals %}{% include "admin/chart.html" %}{% endif %}
+  {% if clients != None %}<section class="panel mix">
+    <div class="panelhead"><h2>Clients by plan</h2><a href="{% url 'admin:ledger_client_changelist' %}" aria-label="View clients"><i data-lucide="arrow-up-right"></i></a></div>
+    <div class="ring"><canvas id="mix" aria-label="Clients by plan" role="img"></canvas><div><strong>{{ clients }}</strong>Clients</div></div>
+    {{ distribution|json_script:"mix-data" }}
+    {% for plan in distribution %}<div class="key key-{{ forloop.counter }}"><b></b>{{ plan.label }}<strong>{{ plan.value }}</strong></div>{% empty %}<p class="muted">No permanent clients yet.</p>{% endfor %}
+  </section>{% endif %}
+</div>
+{% if totals %}<div class="split {% if events == None %}solo{% endif %}">
+  <section class="panel">
+    <div class="panelhead"><h2>Recent payments</h2><a href="{% url 'admin:ledger_payment_changelist' %}?{{ params }}">View all <i data-lucide="arrow-right"></i></a></div>
+    {% include "admin/payment_rows.html" with rows=recent compact=True %}
+  </section>
+  {% if events != None %}<section class="panel">
+    <div class="panelhead"><h2>Payment activity</h2><a href="{% url 'admin:ledger_paymentevent_changelist' %}" aria-label="View payment events"><i data-lucide="arrow-up-right"></i></a></div>
+    {% for event in events %}<a class="event" href="{% url 'admin:ledger_payment_change' event.payment_id %}">
+      {% if event.kind == "payment.captured" %}<span class="tile green"><i data-lucide="check"></i></span>{% elif event.kind == "payment.failed" %}<span class="tile red"><i data-lucide="x"></i></span>{% else %}<span class="tile violet"><i data-lucide="activity"></i></span>{% endif %}
+      <span>{{ event.kind|event_label }}<small>{{ event.payment.client }} · {{ event.created|date:"d M, H:i" }}</small></span>
+    </a>{% empty %}<p class="empty">No events for these orders.</p>{% endfor %}
+  </section>{% endif %}
+</div>{% else %}<section class="panel pad"><h2>Quick links</h2>{% for heading, links in navigation %}{% for link in links %}{% if not link.active %}<a class="event" href="{{ link.url }}"><i data-lucide="{{ link.icon }}"></i>{{ link.name }}</a>{% endif %}{% endfor %}{% endfor %}</section>{% endif %}
+{% endblock %}

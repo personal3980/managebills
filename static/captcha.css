@@ -1,0 +1,70 @@
+#login-form input#id_otp_token { box-sizing: border-box; width: 100%; }
+.mb-check {
+  --check-accent: var(--primary, #5847d6);
+  margin: 18px 0 16px;
+  max-width: 390px;
+  min-width: 0;
+}
+.mb-check label[for="captcha-code"] {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  width: 100%;
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 0;
+}
+.mb-check label span { font-weight: 400; color: var(--body-quiet-color, #5f657b); }
+.mb-check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  clear: both;
+  margin-bottom: 8px;
+}
+.mb-check-row img {
+  display: block;
+  width: min(100% - 100px, 235px);
+  height: auto;
+  border: 1px solid #dedfee;
+  border-radius: 9px;
+  background: white;
+  margin-right: auto;
+}
+.mb-check-row button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  min-width: 40px;
+  height: 40px;
+  border: 1px solid #dbddeb;
+  border-radius: 9px;
+  background: #f7f8fc;
+  color: #5045b5;
+  cursor: pointer;
+}
+.mb-check-row button:hover { background: #ebe9ff; }
+.mb-check-row button:focus-visible { outline: 2px solid var(--check-accent); }
+.mb-check-row svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.mb-check input#captcha-code {
+  width: 100%;
+  box-sizing: border-box;
+  height: 42px;
+  border: 1px solid var(--border-color, #d5d9e4);
+  background: var(--body-bg, #fff);
+  color: var(--body-fg, #172139);
+  border-radius: 9px;
+  padding: 0 14px;
+  letter-spacing: .45em;
+  font: 600 18px/1.2 monospace;
+}
+.mb-check input#captcha-code:focus { outline: 2px solid var(--check-accent); outline-offset: 1px; }
+#captcha-status:not(:empty) { display: block; font-size: 13px; margin-top: 6px; }
+@media (max-height: 850px) {
+  .login .signin label { margin-top: 12px; }
+  .login .signin p { margin-bottom: 14px; }
+  .login .signin .divider { margin-block: 14px; }
+  .login .signin .primary { margin-top: 0; }
+}

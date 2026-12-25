@@ -3,13 +3,15 @@ from django.contrib.auth.views import LogoutView
 from django.urls import path
 from django.views.generic import TemplateView
 
-from ledger import onboarding, payments, verification, views
+from ledger import captcha, onboarding, payments, verification, views
 
 urlpatterns = [
     path("privacy/", TemplateView.as_view(template_name="privacy.html"), name="privacy"),
     path("admin/", admin.site.urls),
     path("", views.home, name="home"),
     path("verify-email/", verification.verify, name="verify-email"),
+    path("captcha/<str:action>/audio/", captcha.audio, name="captcha-audio"),
+    path("captcha/<str:action>/refresh/", captcha.refresh, name="captcha-refresh"),
     path("signup/", onboarding.signup, name="signup"),
     path("purchase/", onboarding.purchase, name="purchase"),
     path("login/", views.SignInView.as_view(), name="login"),

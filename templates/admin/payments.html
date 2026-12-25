@@ -1,0 +1,18 @@
+{% extends "admin/workspace.html" %}
+{% block desk %}
+<div class="heading">
+  <h1>Payments</h1><div class="controls">{% include "admin/period.html" %}<a class="cta" href="{% querystring export='csv' page=None %}"><i data-lucide="download"></i>Export CSV</a></div>
+</div>
+{% include "admin/summary.html" %}
+<section class="panel">
+  <form class="filters">
+    <label class="flexinput"><i data-lucide="search"></i><input type="search" name="q" value="{{ q }}" placeholder="Client, plan, order or payment ID" aria-label="Search payments"></label>
+    <select name="status" aria-label="Payment status" data-apply><option value="">All statuses</option><option value="review" {% if status == "review" %}selected{% endif %}>Needs review</option>{% for s in statuses %}<option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s|capfirst }}</option>{% endfor %}</select>
+    <input type="hidden" name="period" value="{{ period }}"><input type="hidden" name="start" value="{{ start }}"><input type="hidden" name="end" value="{{ end }}">
+    <input type="hidden" name="currency" value="{{ currency }}"><input type="hidden" name="mode" value="{{ mode }}">
+    <button class="cta secondary">Search</button><a href="{% url 'admin:ledger_payment_changelist' %}">Reset</a>
+  </form>
+  {% include "admin/payment_rows.html" with rows=results %}
+  {% include "admin/pager.html" %}
+</section>
+{% endblock %}
