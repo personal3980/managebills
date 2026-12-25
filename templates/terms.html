@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Terms &amp; Conditions · ManageBills{% endblock %}
+{% block body %}
+<div class="enroll terms-page" id="top">
+  <div class="enroll-bar">
+    <a class="brand" href="{% url 'home' %}"><img src="/static/logo.svg" alt="">ManageBills</a>
+    <a class="secondary" href="{% url 'home' %}"><i data-lucide="arrow-left"></i> Back to app</a>
+  </div>
+  <main class="terms-layout">
+    <div class="terms-index" role="navigation" aria-label="On this page">
+      <strong>On this page</strong>
+      <ol>
+        <li><a href="#use">Using ManageBills</a></li>
+        <li><a href="#accuracy">AI and financial records</a></li>
+        <li><a href="#data">Data and privacy</a></li>
+        <li><a href="#payments">Payments and refunds</a></li>
+        <li><a href="#security">Account security</a></li>
+        <li><a href="#service">Service availability</a></li>
+        <li><a href="#liability">Limits of liability</a></li>
+        <li><a href="#disputes">Changes and disputes</a></li>
+        <li><a href="#contact">Support and complaints</a></li>
+      </ol>
+    </div>
+    <article class="terms-document">
+      <h1>Terms &amp; Conditions</h1>
+      <p class="terms-date">Last updated <time datetime="2026-12-25">25 December 2026</time></p>
+      <div class="terms-summary">
+        <strong>Check your records before acting.</strong>
+        Imports, voice entries and reports can contain errors. Compare them with your original documents before paying, collecting money or filing a return.
+        <a href="#liability">Read the limits of liability</a>.
+      </div>
+
+      <h2 id="use">1. Using ManageBills</h2>
+      <p>These terms govern your use of ManageBills, including the demo. “We” and “us” mean the operator of ManageBills. You agree to these terms when you create an account, sign in or open the demo. If you disagree, please do not use the service.</p>
+      <p>You must be legally able to enter into this agreement. If you act for a business, you confirm that you have authority to accept these terms on its behalf. You may use ManageBills for your own records and those you have permission to manage. We retain our rights in the software and branding.</p>
+
+      <h2 id="accuracy">2. AI and financial records</h2>
+      <p>ManageBills helps you organise bills and prepare reports. We do not provide professional accounting, audit, investment, legal or tax advice. Reports are working records and do not certify your accounts or satisfy filing obligations on their own.</p>
+      <ul>
+        <li>Review entries after each import or voice command. Check names, amounts, dates, currencies, duplicates and classifications against the source.</li>
+        <li>Reconcile balances and payment status with your bank and counterparties. A payment recorded in your ledger does not transfer funds or settle a dispute.</li>
+        <li>Track deadlines independently. You decide whether to pay, collect, extend credit or file a return. Seek qualified advice when needed.</li>
+      </ul>
+
+      <h2 id="data">3. Data and privacy</h2>
+      <p>You retain your rights in the material you submit. You authorise us and our service providers to process it to operate, secure and support ManageBills. Only share records and recordings you are entitled to use. Obtain any permissions needed from clients, employees and other people whose information you provide.</p>
+      <p>Our <a href="{% url 'privacy' %}">privacy notice</a> explains storage, deletion, backups and processing by providers such as OpenAI. Keep original documents and regular independent exports. Never upload passwords, payment PINs, card security codes or one-time codes.</p>
+      <p><strong>Demo access lasts 30 minutes.</strong> Use fictional data only. Leaving the demo or reaching the time limit can permanently end your access. Temporary records are scheduled for deletion. Provider logs and backups may follow separate retention periods.</p>
+
+      <h2 id="payments">4. Payments and refunds</h2>
+      <p>New customers need admin approval before purchasing a plan. A request is free. Approval lets you proceed to checkout. Your workspace opens after payment confirmation.</p>
+      <p>Review the plan, price and currency before authorising a one-time payment through Razorpay. Test payments do not move real money or buy a live plan. The demo does not accept payments.</p>
+      <p>You can leave checkout before authorising payment. Closing the page after authorisation may not cancel a charge. If your bank shows a debit but access is pending, check payment status and <a href="#contact">contact support</a> before paying again.</p>
+      <p>For duplicate charges, failed activation, cancellation or refund requests, send the payment reference, date, amount and a description of the problem. We review the payment records and apply the purchase terms and applicable law. A full refund may end access under that purchase. Your statutory refund and dispute rights remain available.</p>
+
+      <h2 id="security">5. Account security and acceptable use</h2>
+      <p>Keep your credentials private, sign out on shared devices and report suspected unauthorised access promptly. Use only accounts and workspaces you are authorised to access. Do not submit fraudulent records, distribute harmful files, bypass usage limits or interfere with the service or other users.</p>
+      <p>We may restrict access when reasonably necessary to protect accounts, investigate abuse, address a material breach or comply with law. Where practicable, we will explain the reason and give you a chance to resolve it. You may stop using the service or request account closure through support.</p>
+
+      <h2 id="service">6. Service availability and warranties</h2>
+      <p>Maintenance, network failures, security incidents and interruptions at hosting, AI, banking or payment providers can delay processing or prevent access. Keep a separate way to complete urgent work.</p>
+      <p>To the extent permitted by law, we provide the service as available and disclaim implied warranties of fitness for a particular purpose. We cannot guarantee uninterrupted operation, error-free results, recovery of every record or the collection of any outstanding bill.</p>
+
+      <h2 id="liability">7. Limits of liability</h2>
+      <p><strong>To the extent permitted by law, we exclude liability for indirect, incidental, special or consequential losses.</strong> These include lost profits, revenue, opportunities, goodwill or data only to the extent that those losses are indirect or consequential. This exclusion applies to claims in contract, negligence or otherwise.</p>
+      <p>Where the law permits, our responsibility for a loss is reduced by the share caused by inaccurate or unauthorised information you supply, your failure to check records, or your independent decisions. The same applies to events beyond our reasonable control that we could not reasonably prevent or mitigate.</p>
+      <p>We do not exclude liability for our fraud, wilful misconduct or gross negligence. Nothing in these terms limits any duty, liability, consumer protection, data protection right or remedy that the law does not allow us to limit.</p>
+
+      <h2 id="disputes">8. Changes and disputes</h2>
+      <p>We will publish updates here with a revised date and give notice of material changes before they take effect. We will seek fresh agreement where required. Changes do not remove rights you have already acquired. If one provision is unenforceable, the others continue to apply to the extent possible.</p>
+      <p>Indian law governs these terms, subject to any mandatory protections that apply to you. You may contact us to try to resolve a problem. You remain free to approach a competent court, consumer commission, regulator or other lawful forum without contacting us first.</p>
+
+      <h2 id="contact">9. Support and complaints</h2>
+      <p>For account, billing, privacy or service concerns, describe what happened and how we can reach you. Include only the information needed to investigate.</p>
+      <address>
+        <strong>Mr Bumba Mondal</strong>
+        <a href="mailto:know3980@gmail.com"><i data-lucide="mail" aria-hidden="true"></i>know3980@gmail.com</a>
+        <a href="tel:+919231655085"><i data-lucide="phone" aria-hidden="true"></i>(+91) 9231655085</a>
+      </address>
+      <div class="terms-footer">
+        <a href="{% url 'privacy' %}">Privacy and data handling</a>
+        <a href="#top">Back to top ↑</a>
+      </div>
+    </article>
+  </main>
+</div>
+{% endblock %}

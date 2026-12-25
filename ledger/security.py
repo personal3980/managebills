@@ -105,7 +105,6 @@ class Protection:
         self.get_response = get_response
 
     def __call__(self, request):
-        request.preview = settings.PREVIEW
         admin = request.path.startswith("/admin/")
         if request.user.is_authenticated:
             now = int(time.time())

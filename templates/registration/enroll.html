@@ -11,8 +11,9 @@
   </div>
   <div class="enroll-content">
     <ol class="signup-steps" aria-label="Signup progress">
-      <li {% if form %}aria-current="step"{% endif %}><span>{% if form %}1{% else %}<i data-lucide="check"></i>{% endif %}</span>Account</li>
-      <li {% if not form %}aria-current="step"{% endif %}><span>2</span>Purchase</li>
+      <li {% if form or message %}aria-current="step"{% endif %}><span>1</span>Account</li>
+      <li {% if approval_step %}aria-current="step"{% endif %}><span>2</span>Approval</li>
+      <li {% if not form and not approval_step and not message %}aria-current="step"{% endif %}><span>3</span>Purchase</li>
     </ol>
     {% block step %}{% endblock %}
   </div>

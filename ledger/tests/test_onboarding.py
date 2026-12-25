@@ -9,7 +9,7 @@ from django.test import TestCase, override_settings
 from fastapi.testclient import TestClient
 
 from config.asgi import app
-from ledger import payments, razorpay
+from ledger import approvals, payments, razorpay
 from ledger.models import Client, Payment, Plan
 
 from .base import post_with_captcha
@@ -76,7 +76,8 @@ class SignupTests(TestCase):
         post_with_captcha(self.client, "/signup/", FORM)
         response = self.client.get("/purchase/")
         self.assertContains(response, "Checkout is currently unavailable")
-        self.assertContains(response, "disabled")
+        self.assertContains(response, "Request admin approval")
+        self.assertNotContains(response, 'name="plan"')
         for url in ["/chat/", "/upload/", f"/checkout/{plan.pk}/"]:
             self.assertEqual(self.client.post(url).status_code, 403)
         for url in ["/reports/2025/balance/", "/samples/csv/", "/imports/"]:
@@ -116,6 +117,9 @@ class FirstPurchaseTests(TestCase):
         self.request = {"plan": self.plan.pk, "quote": "INR 499.00"}
         post_with_captcha(self.client, "/signup/", FORM)
         self.team = Client.objects.get()
+        approvals.submit(self.team, self.team.owner)
+        reviewer = get_user_model().objects.create_superuser("approver")
+        approvals.decide(approvals.current(self.team), reviewer, "approved")
         mock = patch("ledger.razorpay.create_order", return_value="order_1")
         self.start = mock.start()
         self.addCleanup(mock.stop)
@@ -137,8 +141,10 @@ class FirstPurchaseTests(TestCase):
         )
 
     def test_access_only_after_verified_payment_even_on_return(self):
+        self.assertContains(self.client.get("/purchase/"), 'href="/terms/"')
         payment = self.checkout()
         page = self.client.get(f"/pay/{payment.pk}/")
+        self.assertContains(page, 'href="/terms/"')
         self.assertEqual(page.context["options"]["amount"], 49900)
         self.assertEqual(page.context["options"]["prefill"]["email"], FORM["email"])
         self.assertContains(

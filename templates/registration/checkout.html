@@ -4,6 +4,7 @@
 <section class="enroll-panel purchase-panel">
   <h1>Complete your purchase</h1>
   <p>One-time payment for <strong>{{ purchase.client.name }}</strong></p>
+  {% include "terms_notice.html" with action="purchasing a plan" only %}
   <div class="buy-plan">
     <div><strong>{{ purchase.plan.name }}</strong><small>{{ purchase.currency }} {{ purchase.amount|floatformat:"2g" }}</small></div>
     {% if options %}<button type="button" class="primary" id="open-payment">Pay with Razorpay</button>{% endif %}

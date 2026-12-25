@@ -163,7 +163,14 @@ Use the ASGI command above. It runs FastAPI, Django, static files and the mainte
 
 Select **Sign up & purchase** at the top right of the [sign-in page](http://127.0.0.1:8000/login/). Enter a business name, ledger currency, username, email address and password. The account is saved before checkout. Sign in again with the same username to resume an unfinished purchase at [Choose a plan](http://127.0.0.1:8000/purchase/). If checkout is unavailable, the account stays pending.
 
-Select an active plan to pay once through Razorpay. The plan currency is separate from the currency used for bills. If confirmation is delayed, use **Check payment status**. Retrying the same plan and price reuses its existing order. Selecting a different plan replaces the previous checkout in ManageBills. A payment awaiting capture blocks a second purchase.
+1. After signup and any required email verification, choose **Request admin approval**. This creates one pending request for the workspace owner. It does not create a payment or grant access.
+2. Staff open **Admin → Billing → Purchase requests** or the dashboard alert. Open a request to approve or decline it. Staff need the **Can change purchase request** permission to decide and cannot approve their own requests. The decision, reviewer and time are recorded. Test and live approvals are separate.
+3. The customer can use **Check approval status** or sign in again. A declined customer can contact support or request another review. The status appears in the app. The app does not send an approval email.
+4. Once approved, select a plan to pay once through Razorpay. A confirmed capture opens the workspace. If confirmation is delayed, use **Check payment status**. Retrying the same plan and price reuses its existing order. Selecting a different plan replaces the previous checkout in ManageBills. A payment awaiting capture blocks a second purchase.
+
+The plan currency is separate from the currency used for bills. Approval is for the customer's first checkout in that payment mode. Existing active customers can still change plans. Review older unfinished orders before upgrading. If a payment arrives without a valid first-purchase approval, staff should check the held charge in **Payments** before the customer tries again.
+
+The public [Terms & Conditions](http://127.0.0.1:8000/terms/) and [privacy notice](http://127.0.0.1:8000/privacy/) are accessible before sign-in. Review the wording, update date and public contact details in `templates/terms.html` before publishing. The notices link to the terms at signup and checkout. They do not create a separate acceptance log.
 
 Docker seeds Starter (INR 499), Professional (INR 999) and Business (INR 1,999) on a fresh install. To add missing examples manually, run `python manage.py seed_test_plans`. Existing plans remain unchanged. All three are marked **Test only**. Guests can preview them in the demo with payments disabled. Signed-in customers see these plans and sandbox payments only with a configured Razorpay test key pair. Live and unconfigured checkouts hide them. Create regular plans in **Admin → Plans** for live sales.
 
@@ -171,7 +178,7 @@ Admin can filter clients by **Requires purchase**. Existing clients and accounts
 
 ## Admin dashboard
 
-Open [ManageBills Admin](http://127.0.0.1:8000/admin/) with an enrolled staff account. The Docker launcher applies migration `0014_payment_review` on startup. For native Python run `python manage.py migrate` before starting the web server.
+Open [ManageBills Admin](http://127.0.0.1:8000/admin/) with an enrolled staff account. The Docker launcher applies migration `0015_purchase_request` on startup. For native Python run `python manage.py migrate` before starting the web server.
 
 - **Dashboard** shows current permanent clients, clients by plan, payment totals, activity and orders needing review. The mode badge identifies the connected gateway. Select the reporting mode and currency separately. No demo workspaces are included.
 - **Search** opens with Command+K or Ctrl+K. Look up a business, owner, plan, document, bill or Razorpay reference. Results respect staff permissions.

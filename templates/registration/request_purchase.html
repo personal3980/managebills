@@ -1,0 +1,34 @@
+{% extends "registration/enroll.html" %}
+{% block title %}Purchase approval · ManageBills{% endblock %}
+{% block step %}
+<section class="enroll-panel purchase-panel approval-panel">
+  {% if approval.status == "pending" %}
+    <span class="plan-icon"><i data-lucide="clock-3"></i></span>
+    <h1>Awaiting admin approval</h1>
+    <p role="status">We received the request for <strong>{{ client.name }}</strong> on {{ approval.requested_at|date:"j M Y, H:i" }}. You can sign out and return later.</p>
+    <a class="secondary full" href="{% url 'purchase' %}"><i data-lucide="refresh-cw"></i> Check approval status</a>
+  {% else %}
+    <span class="plan-icon"><i data-lucide="clipboard-list"></i></span>
+    {% if approval.status == "declined" %}
+      <h1>Request declined</h1>
+      <p role="status">An administrator declined the request for <strong>{{ client.name }}</strong>. You can <a class="legal-link" href="{% url 'terms' %}#contact">contact support</a> or send a new request.</p>
+    {% else %}
+      <h1>Request approval to purchase</h1>
+      <p>Your account for <strong>{{ client.name }}</strong> is ready. Ask an administrator to approve your first purchase. Sending a request is free.</p>
+    {% endif %}
+    <form method="post" action="{% url 'purchase' %}">{% csrf_token %}
+      <input type="hidden" name="action" value="request_approval">
+      <button class="primary full" type="submit"><i data-lucide="send"></i>{% if approval %}Request approval again{% else %}Request admin approval{% endif %}</button>
+    </form>
+  {% endif %}
+  <p>After approval, choose a plan and pay once through Razorpay. Your workspace opens after payment confirmation.</p>
+  {% if not configured %}<p class="signup-notice">Checkout is currently unavailable. Your approval request can still be reviewed.</p>{% endif %}
+  <h2>Available plans</h2>
+  {% for plan in plans %}
+    <div class="preview-price"><span>{{ plan.name }}</span><strong>{{ plan.currency }} {{ plan.price|floatformat:"2g" }}</strong></div>
+  {% empty %}
+    <p class="signup-notice">No plans are available yet.</p>
+  {% endfor %}
+  <small>Review the <a class="legal-link" href="{% url 'terms' %}" target="_blank" rel="noopener">Terms &amp; Conditions</a> before purchasing.</small>
+</section>
+{% endblock %}

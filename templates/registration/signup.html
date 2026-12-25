@@ -4,7 +4,7 @@
 <div class="enroll-grid">
   <section class="enroll-panel">
     <h1>Create your account</h1>
-    <p>Set up a private workspace for your business.</p>
+    <p>Create your account, then request admin approval to purchase a plan.</p>
     {% if plans and not configured %}
       <p class="signup-notice">Checkout is currently unavailable. You can create your account now and sign in later to purchase a plan.</p>
     {% endif %}
@@ -22,13 +22,14 @@
       </div>
       <small>Use at least 8 characters for your password. Avoid common words and personal details.</small>
       {% include "registration/captcha.html" with challenge=form.challenge %}
+      {% include "terms_notice.html" with action="creating an account" signup=True only %}
       <button class="full primary" type="submit">Create account &amp; continue <i data-lucide="arrow-right"></i></button>
     </form>
   </section>
   <section class="enroll-panel plan-preview">
     <span class="plan-icon"><i data-lucide="credit-card"></i></span>
     <h2>Available plans</h2>
-    <p>Choose a plan after signup. Each purchase is a one-time payment.</p>
+    <p>Choose a plan after approval. Each purchase is a one-time payment.</p>
     {% for plan in plans %}
       <div class="preview-price"><span>{{ plan.name }}</span><strong>{{ plan.currency }} {{ plan.price|floatformat:"2g" }}</strong></div>
     {% empty %}

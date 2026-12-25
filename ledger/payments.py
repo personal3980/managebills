@@ -13,7 +13,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods, require_POST
 
-from . import razorpay, verification
+from . import approvals, razorpay, verification
 from .access import workspace
 from .models import Client, Payment, PaymentEvent, Plan
 
@@ -36,7 +36,10 @@ def current_orders():
 @transaction.atomic
 def start_order(client, plan, *, first_purchase):
     # Serialize retries across browser tabs, including the first purchase.
+    owner_id = client.owner_id
     client = Client.objects.select_for_update().get(pk=client.pk)
+    if client.owner_id != owner_id or (first_purchase and not approvals.approved(client)):
+        raise ValueError("Request admin approval before purchasing a plan.")
     if not client.active or client.demo_until or client.purchase_needed != first_purchase:
         raise ValueError("This account has changed. Refresh the page.")
     latest = current_orders().filter(client=client).order_by("-pk").first()
@@ -127,8 +130,10 @@ def record_event(payment, entity, event_id=None):
         and payment_id != payment.razorpay_payment_id
     ):
         return
-    if status == "captured" and payment.status == "rejected":
-        # An already open checkout can settle after a local rejection. Flag it for refund.
+    if status == "captured" and (
+        payment.status == "rejected" or (client.purchase_needed and not approvals.approved(client))
+    ):
+        # A stale checkout can settle after a rejection or ownership change.
         payment.status = "held"
     else:
         payment.status = "paid" if status == "captured" else status
@@ -173,7 +178,9 @@ def pay(request, pk):
         client__demo_until__isnull=True,
     )
     back = "/purchase/" if purchase.client.purchase_needed else "/?section=billing"
-    if not razorpay.configured():
+    if not razorpay.configured() or (
+        purchase.client.purchase_needed and not approvals.approved(purchase.client)
+    ):
         return redirect(back)
     if request.method == "POST":
         try:
@@ -325,7 +332,10 @@ def adjust(payment, *, refunded=None, dispute=None, reference=""):
     PaymentEvent.objects.get_or_create(
         event_id=f"{payment.pk}-{kind}-{reference}", defaults={"payment": payment, "kind": kind}
     )
-    rejected = payment.reviews.filter(action="reject", state="completed").exists()
+    rejected = (
+        payment.status == "held"
+        or payment.reviews.filter(action="reject", state="completed").exists()
+    )
     if payment.refunded_cents == int(payment.amount * 100):
         payment.status = "refunded"
     elif payment.dispute_status == "lost":

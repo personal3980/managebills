@@ -36,7 +36,7 @@
       {% else %}
         {% if pending %}<p class="notice">{{ pending.action|capfirst }} of {{ pending.amount|amount:payment.currency }} awaiting confirmation. Sync before retrying.</p>
         {% elif payment.status == "paid" or payment.status == "held" %}
-          {% if payment.status == "held" %}<p class="notice">Captured after rejection. Client access was withheld. Review for a refund.</p>{% endif %}
+          {% if payment.status == "held" %}<p class="notice">Captured without a valid approval. Client access was withheld. Review for a refund.</p>{% endif %}
           <p>Available to refund <strong>{{ remaining|amount:payment.currency }}</strong>. Partial refunds keep the plan active. A full refund removes this purchase from the client’s eligible plans.</p>
         {% elif payment.status == "authorized" %}<p>Approve to capture the authorized payment. Reject to close this checkout without capturing funds.</p>
         {% elif payment.status == "pending" %}<p>Awaiting bank authorization. Sync to check for authorization before approving.</p>

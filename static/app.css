@@ -29,18 +29,6 @@ body {
 [hidden] {
   display: none !important;
 }
-.preview-notice {
-  padding: 8px 16px;
-  text-align: center;
-  font-size: 13px;
-  color: #764107;
-  background: #fff1cc;
-}
-@media (min-width: 1001px) {
-  .preview-notice:has(+ #workspace) {
-    margin-left: var(--side);
-  }
-}
 a {
   color: inherit;
   text-decoration: none;
@@ -349,7 +337,7 @@ input::placeholder {
   font-size: 14px;
 }
 .signin .primary {
-  margin-top: 26px;
+  margin-top: 16px;
 }
 .divider {
   display: flex;
@@ -1744,7 +1732,7 @@ a.secondary.signup-link {
 }
 #register .primary {
   height: 46px;
-  margin-top: 24px;
+  margin-top: 16px;
   font-size: 14px;
 }
 .plan-icon {
@@ -1794,6 +1782,13 @@ a.secondary.signup-link {
   max-width: 640px;
   margin: auto;
 }
+.approval-panel .plan-icon,
+.approval-panel .preview-price:last-of-type {
+  margin-bottom: 16px;
+}
+.approval-panel h2 {
+  margin: 24px 0 8px;
+}
 .buy-plan strong {
   font-size: 16px;
 }
@@ -1821,8 +1816,19 @@ a.secondary.signup-link {
     padding: 24px 14px;
   }
   .signup-steps {
-    font-size: 13px;
     margin-bottom: 23px;
+    font-size: 12px;
+  }
+  .signup-steps li {
+    gap: 4px;
+  }
+  .signup-steps span {
+    width: 22px;
+    height: 22px;
+  }
+  .signup-steps li + li::before {
+    width: 10px;
+    margin: 0 3px;
   }
   .enroll-panel h1 {
     font-size: 24px;
@@ -1847,6 +1853,150 @@ a.secondary.signup-link {
   }
   a.secondary.signup-link {
     top: 18px;
+  }
+}
+
+/* Public terms and links in account forms */
+.legal-link,
+.terms-document a {
+  color: #4836c4;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.terms-note {
+  display: block;
+  color: #545e73;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.workspace-legal {
+  margin: 0 0 14px;
+  font-size: 12px;
+  text-align: center;
+}
+.terms-layout {
+  max-width: 1080px;
+  display: grid;
+  grid-template-columns: 222px minmax(0, 1fr);
+  align-items: start;
+  gap: 36px;
+  margin: auto;
+  padding: 48px 24px;
+}
+.terms-index {
+  position: sticky;
+  top: 32px;
+  color: #49526c;
+}
+.terms-index strong {
+  color: var(--ink);
+}
+.terms-index ol {
+  margin: 14px 0 0;
+  padding-left: 22px;
+}
+.terms-index a {
+  display: block;
+  padding: 7px 0 7px 4px;
+}
+.terms-index a:hover {
+  color: var(--violet);
+  text-decoration: underline;
+}
+.terms-document {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: clamp(22px, 4vw, 50px);
+  font-size: 16px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.terms-document h1 {
+  font-size: clamp(26px, 4vw, 36px);
+}
+.terms-document .terms-date {
+  margin: 6px 0 24px;
+  font-size: 14px;
+}
+.terms-summary,
+.terms-document address {
+  border-radius: 12px;
+  padding: 18px 20px;
+  background: #f2f1ff;
+}
+.terms-summary strong {
+  display: block;
+  margin-bottom: 4px;
+}
+.terms-document h2 {
+  scroll-margin-top: 24px;
+  margin: 32px 0 10px;
+  font-size: 21px;
+  line-height: 1.35;
+}
+.terms-document h2:target {
+  color: #4836c4;
+}
+.terms-document p,
+.terms-document ul {
+  color: #424d62;
+  margin: 0 0 14px;
+}
+.terms-document ul {
+  padding-left: 22px;
+}
+.terms-document li + li {
+  margin-top: 8px;
+}
+.terms-document address {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  font-style: normal;
+  background: var(--bg);
+}
+.terms-document address a,
+.terms-footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.terms-footer {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-top: 32px;
+  font-size: 14px;
+}
+@media (max-width: 880px) {
+  .terms-layout {
+    display: block;
+    padding: 24px 14px;
+  }
+  .terms-index {
+    position: static;
+    margin: 0 8px 20px;
+  }
+  .terms-index ol {
+    columns: 2;
+    column-gap: 32px;
+    font-size: 13px;
+  }
+  .terms-index li {
+    break-inside: avoid;
+  }
+}
+@media print {
+  .terms-index, .terms-page .enroll-bar, .terms-footer {
+    display: none;
+  }
+  .terms-layout, .terms-document {
+    display: block;
+    border: 0;
+    padding: 0;
+  }
+  .terms-document h2 {
+    break-after: avoid;
   }
 }
 

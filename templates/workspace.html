@@ -24,6 +24,10 @@
       {% if expires %}
       <button class="sample-link" data-open="upload"><i data-lucide="folder-down"></i> Sample files</button>
       {% endif %}
+      <div class="workspace-legal">
+        <a class="legal-link" href="{% url 'terms' %}" target="_blank" rel="noopener">Terms &amp; Conditions</a> ·
+        <a class="legal-link" href="{% url 'privacy' %}" target="_blank" rel="noopener">Privacy</a>
+      </div>
       <div class="identity">
         <span class="avatar">{{ client.name|slice:":1" }}</span><div><b>{{ client.name }}</b><small>{% if expires %}Demo workspace{% else %}{{ user.username }}{% endif %}</small></div>
         <form action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="icon" title="Sign out" aria-label="Sign out"><i data-lucide="log-out"></i></button></form>
@@ -148,6 +152,7 @@
         {% elif not checkout_enabled %}<p>Checkout is currently unavailable.</p>
         {% elif test_mode %}<p>Razorpay test mode · No real money will be charged.</p>
         {% else %}<p>One-time payment via Razorpay</p>{% endif %}
+        {% if not expires %}<small>Review the <a class="legal-link" href="{% url 'terms' %}#payments" target="_blank" rel="noopener">payment and refund terms</a> before choosing a plan.</small>{% endif %}
         {% for plan in plans %}<div><b>{{ plan.name }}</b> {{ plan.currency }} {{ plan.price }} <button class="primary" data-plan="{{ plan.pk }}" {% if expires or not checkout_enabled %}disabled{% endif %}>Choose plan</button></div>{% empty %}<p>No plans available.</p>{% endfor %}
         <p role="status" id="checkout-state"></p>
         <h2>Plan purchase history</h2>

@@ -205,6 +205,30 @@ class Dispute(models.Model):
     reason = models.CharField(max_length=240, blank=True)
 
 
+class PurchaseRequest(models.Model):
+    """Permission to start a first checkout, never proof of payment."""
+
+    client = models.ForeignKey(Client, on_delete=models.CASCADE)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    test_mode = models.BooleanField()
+    status = models.CharField(
+        max_length=8,
+        choices=[("pending", "Pending"), ("approved", "Approved"), ("declined", "Declined")],
+        default="pending",
+        db_index=True,
+    )
+    requested_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True)
+    reviewed_by = models.CharField(max_length=150, blank=True)
+
+    class Meta:
+        default_permissions = ("view", "change")
+        ordering = ["-pk"]
+
+    def __str__(self):
+        return f"Purchase request #{self.pk} · {self.client}"
+
+
 class Payment(models.Model):
     """Checkout purchases, separate from settlements against customer bills."""
 

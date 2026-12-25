@@ -1,0 +1,33 @@
+{% extends "admin/workspace.html" %}
+{% block desk %}
+<a class="rowlink" href="{% url 'admin:ledger_purchaserequest_changelist' %}"><i data-lucide="arrow-left"></i> Purchase requests</a>
+<div class="heading"><div class="controls"><h1>{{ title }}</h1>{{ badge }}</div></div>
+<div class="split details">
+  <section class="panel pad">
+    <h2>{{ item.client.name }}</h2>
+    <dl class="facts">
+      <div><dt>Requested by</dt><dd>{{ item.owner.username }}</dd></div>
+      <div><dt>Email</dt><dd>{{ item.owner.email }}</dd></div>
+      <div><dt>Payment mode</dt><dd>{{ mode }}</dd></div>
+      <div><dt>Submitted</dt><dd>{{ item.requested_at|date:"d M Y, H:i" }}</dd></div>
+      {% if item.reviewed_at %}
+        <div><dt>Reviewed by</dt><dd>{{ item.reviewed_by }}</dd></div>
+        <div><dt>Decision recorded</dt><dd>{{ item.reviewed_at|date:"d M Y, H:i" }}</dd></div>
+      {% endif %}
+    </dl>
+  </section>
+  <section class="panel pad">
+    <h2>Permission to purchase</h2>
+    <p>Approval lets the customer choose a plan and pay through Razorpay. The workspace stays locked until payment is confirmed.</p>
+    {% if item.status == "pending" %}
+      {% if not current %}<p class="notice">This request no longer matches the active account or payment mode.</p>
+      {% elif can_review %}
+        <form method="post" class="controls">{% csrf_token %}
+          <button name="decision" value="approved" class="cta"><i data-lucide="check"></i>Approve purchase</button>
+          <button name="decision" value="declined" class="cta danger">Decline</button>
+        </form>
+      {% else %}<p class="notice">Another authorised administrator must review this request.</p>{% endif %}
+    {% else %}<p class="notice">This decision is final for this request.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

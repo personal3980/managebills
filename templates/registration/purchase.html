@@ -3,7 +3,7 @@
 {% block step %}
 <section class="enroll-panel purchase-panel">
   <h1>Choose a plan</h1>
-  <p>One-time payment for <strong>{{ client.name }}</strong> · {{ client.currency }} ledger</p>
+  <p>Purchase approved for <strong>{{ client.name }}</strong> · {{ client.currency }} ledger</p>
   {% if error %}
     <p class="signup-notice error" role="alert">{{ error }}</p>
   {% elif not configured %}
@@ -26,6 +26,7 @@
       <button class="secondary" name="action" value="check"><i data-lucide="refresh-cw"></i> Check payment status</button>
     </form>
   {% endif %}
+  {% include "terms_notice.html" with action="purchasing a plan" only %}
   {% for plan in plans %}
     <form method="post" class="buy-plan" action="{% url 'purchase' %}">
       {% csrf_token %}

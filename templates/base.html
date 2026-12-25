@@ -11,9 +11,6 @@
   <script src="{% static 'vendor/lucide.min.js' %}"></script>
 </head>
 <body>
-  {% if request.preview %}
-    <div class="preview-notice" role="status">Site is in beta state and payments are in sandbox mode</div>
-  {% endif %}
   {% block body %}{% endblock %}
   <script nonce="{{ request.nonce }}">lucide.createIcons()</script>
 </body>

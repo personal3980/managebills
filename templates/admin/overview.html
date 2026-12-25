@@ -6,6 +6,7 @@
   {% if totals %}<div class="controls">{% include "admin/period.html" %}<a class="cta" href="{% url 'admin:reports' %}?{{ params }}"><i data-lucide="chart-no-axes-combined"></i>View reports</a></div>{% endif %}
 </div>
 {% if review_count %}<a class="review-alert" href="{% url 'admin:ledger_payment_changelist' %}?{{ params }}&amp;status=review"><i data-lucide="circle-alert"></i>{{ review_count }} payment{{ review_count|pluralize }} need{{ review_count|pluralize:"s," }} review <i data-lucide="arrow-right"></i></a>{% endif %}
+{% if pending_requests %}<a class="review-alert" href="{% url 'admin:ledger_purchaserequest_changelist' %}?status__exact=pending"><i data-lucide="clipboard-list"></i>{{ pending_requests }} purchase request{{ pending_requests|pluralize }} awaiting approval <i data-lucide="arrow-right"></i></a>{% endif %}
 {% if totals %}{% include "admin/summary.html" %}{% endif %}
 <div class="split {% if clients == None or not totals %}solo{% endif %}">
   {% if totals %}{% include "admin/chart.html" %}{% endif %}

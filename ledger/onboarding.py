@@ -10,7 +10,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
-from . import payments, razorpay, verification
+from . import approvals, payments, razorpay, verification
 from .captcha import CaptchaForm
 from .models import Client
 
@@ -98,6 +98,23 @@ def purchase(request):
         return redirect("/?section=billing")
 
     configured = razorpay.configured()
+    if request.method == "POST" and request.POST.get("action") == "request_approval":
+        approvals.submit(client, request.user)
+        return redirect("purchase")
+    approval = approvals.current(client)
+    if not approval or approval.status != "approved":
+        return render(
+            request,
+            "registration/request_purchase.html",
+            {
+                "client": client,
+                "approval": approval,
+                "plans": payments.offered_plans(),
+                "configured": configured,
+                "approval_step": True,
+            },
+            status=403 if request.method == "POST" else 200,
+        )
     error = ""
     latest = (
         payments.current_orders()

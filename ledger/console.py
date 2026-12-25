@@ -10,7 +10,7 @@ from django.contrib.admin.models import CHANGE, LogEntry
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, F, Q, Sum
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
@@ -18,9 +18,9 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods
 
+from . import approvals, razorpay
 from . import payment_review as review
-from . import razorpay
-from .models import Bill, Client, Document, Payment, PaymentEvent, Plan
+from .models import Bill, Client, Document, Payment, PaymentEvent, Plan, PurchaseRequest
 from .services.journal import safe_text
 
 NAV = [
@@ -35,6 +35,7 @@ NAV = [
     (
         "Billing",
         [
+            ("ledger_purchaserequest", "Purchase requests", "clipboard-list"),
             ("ledger_payment", "Payments", "credit-card"),
             ("ledger_paymentevent", "Payment events", "activity"),
             ("reports", "Reports", "chart-no-axes-combined"),
@@ -280,6 +281,14 @@ def client_stats():
 @require_GET
 def dashboard(request):
     context = {}
+    if can(request.user, "purchaserequest"):
+        context["pending_requests"] = PurchaseRequest.objects.filter(
+            status="pending",
+            test_mode=approvals.test_mode(),
+            client__active=True,
+            client__demo_until__isnull=True,
+            client__owner_id=F("owner_id"),
+        ).count()
     if can(request.user, "client"):
         context.update(client_stats())
     if can(request.user, "payment"):

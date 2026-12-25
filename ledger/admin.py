@@ -1,15 +1,31 @@
 import calendar
 
 from django import forms
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import User
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.http import Http404, HttpResponseBadRequest
+from django.shortcuts import redirect
 from django.urls import reverse
+from django.utils.decorators import method_decorator
 from django.utils.html import format_html
+from django.views.decorators.http import require_http_methods
 
-from . import console
+from . import approvals, console
 from .captcha import CaptchaForm
-from .models import Bill, Client, Document, JournalEntry, Operation, Payment, PaymentEvent, Plan
+from .models import (
+    Bill,
+    Client,
+    Document,
+    JournalEntry,
+    Operation,
+    Payment,
+    PaymentEvent,
+    Plan,
+    PurchaseRequest,
+)
 from .templatetags.console import initials, major
 
 admin.site.site_header = "ManageBills administration"
@@ -109,8 +125,6 @@ class ClientAdmin(CheckCreation, admin.ModelAdmin):
         self.set_active(request, queryset, True)
 
     def set_active(self, request, queryset, active):
-        from django.core.exceptions import PermissionDenied
-
         if not self.has_change_permission(request):
             raise PermissionDenied
         for client in queryset:
@@ -220,6 +234,65 @@ class ReadOnly(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(PurchaseRequest)
+class PurchaseRequestAdmin(ReadOnly):
+    list_display = ("client", "owner", "email", "mode", "decision", "requested_at", "reviewed_by")
+    list_filter = ("status", "test_mode")
+    list_select_related = ("client", "owner")
+    search_fields = ("client__name", "owner__username", "owner__email")
+    actions = None
+
+    @admin.display(ordering="owner__email")
+    def email(self, obj):
+        return obj.owner.email
+
+    @admin.display(ordering="test_mode")
+    def mode(self, obj):
+        return "Test" if obj.test_mode else "Live"
+
+    @admin.display(description="Status", ordering="status")
+    def decision(self, obj):
+        badge = {"approved": "paid", "declined": "rejected"}.get(obj.status, "pending")
+        return format_html('<span class="badge {}">{}</span>', badge, obj.get_status_display())
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.has_perm("ledger.change_purchaserequest") and (
+            obj is None or obj.owner_id != request.user.pk
+        )
+
+    @method_decorator(require_http_methods(["GET", "POST"]))
+    def change_view(self, request, object_id, form_url="", extra_context=None):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        item = self.get_object(request, object_id)
+        if not item:
+            raise Http404
+        if request.method == "POST":
+            decision = request.POST.get("decision")
+            try:
+                with transaction.atomic():
+                    approvals.decide(item, request.user, decision)
+                    self.log_change(request, item, f"Purchase request {decision}.")
+            except ValueError as exc:
+                return HttpResponseBadRequest(str(exc))
+            self.message_user(
+                request, f"Purchase request {decision} for {item.client}.", messages.SUCCESS
+            )
+            return redirect("admin:ledger_purchaserequest_changelist")
+        return console.page(
+            request,
+            "purchase_request",
+            f"Purchase request #{item.pk}",
+            item=item,
+            badge=self.decision(item),
+            mode=self.mode(item),
+            can_review=self.has_change_permission(request, item),
+            current=approvals.current(item.client) == item
+            and item.client.active
+            and item.client.purchase_needed,
+        )
 
 
 @admin.register(Payment)

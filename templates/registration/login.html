@@ -35,13 +35,14 @@
         <label for="password">Password</label>
         <div class="control"><i data-lucide="lock-keyhole"></i><input type="password" id="password" name="password" autocomplete="current-password" placeholder="Enter your password" required><button type="button" class="icon" aria-label="Show password" id="show"><i data-lucide="eye"></i></button></div>
         {% include "registration/captcha.html" with challenge=form.challenge %}
+        {% include "terms_notice.html" with action="signing in or opening the demo" only %}
         <button class="primary full">Sign in <i data-lucide="arrow-right"></i></button>
       </form>
       <div class="divider">or</div>
       <form method="post" action="/demo/">{% csrf_token %}
         <button class="secondary full"><i data-lucide="sparkles"></i> Explore live demo</button>
       </form>
-      <small class="demo-hint">No account needed · Private 30-minute session · <a href="/privacy/">Privacy</a></small>
+      <small class="demo-hint">No account needed · Private 30-minute session · <a class="legal-link" href="{% url 'privacy' %}">Privacy</a></small>
     </div>
   </section>
 </main>
