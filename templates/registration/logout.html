@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{% if demo %}Exit demo{% else %}Sign out{% endif %} · ManageBills{% endblock %}
+{% block body %}
+<main class="enroll">
+  <div class="enroll-bar">
+    <a class="brand" href="{% url 'home' %}"><img src="/static/logo.svg" alt="">ManageBills</a>
+  </div>
+  <div class="enroll-content">
+    <section class="enroll-panel purchase-panel">
+      {% if demo %}
+        <h1>Exit the demo?</h1>
+        <p>You won’t be able to reopen this temporary workspace after you leave.</p>
+      {% else %}
+        <h1>Sign out of ManageBills?</h1>
+        <p>You’re signed in as <strong>{{ user.get_username }}</strong> on this browser.</p>
+      {% endif %}
+      <form method="post" action="{% url 'logout' %}" class="actions">
+        {% csrf_token %}
+        <button class="primary" type="submit">{% if demo %}Exit demo{% else %}Sign out{% endif %} <i data-lucide="log-out"></i></button>
+        <a class="secondary" href="{% url 'home' %}">Cancel</a>
+      </form>
+    </section>
+  </div>
+</main>
+{% endblock %}

@@ -12,7 +12,7 @@
 </head>
 <body>
   {% if request.preview %}
-    <div class="preview-notice" role="status"><strong>Test site</strong> · Use sample data only. Payments are simulated.</div>
+    <div class="preview-notice" role="status">Site is in beta state and payments are in sandbox mode</div>
   {% endif %}
   {% block body %}{% endblock %}
   <script nonce="{{ request.nonce }}">lucide.createIcons()</script>

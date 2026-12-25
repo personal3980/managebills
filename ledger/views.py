@@ -71,6 +71,18 @@ class SignInView(LoginView):
         return response
 
 
+@never_cache
+@require_http_methods(["GET", "HEAD", "POST"])
+def sign_out(request):
+    # Links can be prefetched. Only a CSRF-checked form submission ends a session.
+    if request.method == "POST":
+        logout(request)
+        return redirect(settings.LOGOUT_REDIRECT_URL)
+    if not request.user.is_authenticated and not current_client(request):
+        return redirect("login")
+    return render(request, "registration/logout.html", {"demo": not request.user.is_authenticated})
+
+
 def fiscal_years(client):
     today = timezone.localdate()
     year = today.year - int(today.month < client.fiscal_month)

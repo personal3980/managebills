@@ -14,6 +14,8 @@ from ledger.models import EmailChallenge
 from .base import post_with_captcha
 from .test_onboarding import FORM
 
+BANNER = "Site is in beta state and payments are in sandbox mode"
+
 
 def hosted_settings(**overrides):
     env = {
@@ -85,7 +87,7 @@ class HostedSettingsTests(SimpleTestCase):
 )
 class PreviewSignupTests(TestCase):
     def test_signup_still_requires_captcha_and_skips_email(self):
-        self.assertContains(self.client.get("/login/"), "Test site")
+        self.assertContains(self.client.get("/login/"), BANNER)
         self.assertContains(self.client.post("/signup/", FORM), captcha.RETRY)
         with patch("ledger.verification.send_code") as send:
             self.assertRedirects(post_with_captcha(self.client, "/signup/", FORM), "/purchase/")
@@ -97,6 +99,6 @@ class PreviewSignupTests(TestCase):
 
     @override_settings(PREVIEW=False)
     def test_live_rejects_local_captcha_and_test_keys(self):
-        self.assertNotContains(self.client.get("/login/"), "Test site")
+        self.assertNotContains(self.client.get("/login/"), BANNER)
         self.assertContains(post_with_captcha(self.client, "/signup/", FORM), captcha.RETRY)
         self.assertFalse(razorpay.configured())

@@ -26,7 +26,7 @@
       {% endif %}
       <div class="identity">
         <span class="avatar">{{ client.name|slice:":1" }}</span><div><b>{{ client.name }}</b><small>{% if expires %}Demo workspace{% else %}{{ user.username }}{% endif %}</small></div>
-        <form action="/logout/" method="post">{% csrf_token %}<button class="icon" title="Sign out" aria-label="Sign out"><i data-lucide="log-out"></i></button></form>
+        <form action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="icon" title="Sign out" aria-label="Sign out"><i data-lucide="log-out"></i></button></form>
       </div>
     </div>
   </aside>
@@ -36,7 +36,7 @@
       <span class="crumb">Workspace</span><i class="crumb" data-lucide="chevron-right"></i><b class="current">Dashboard</b>
       <div class="right">
         {% if expires %}<span class="timer"><i data-lucide="timer"></i> Demo <b id="time"></b></span>
-        <form action="/logout/" method="post">{% csrf_token %}<button class="exit">Exit demo<i data-lucide="log-out"></i></button></form>
+        <form action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="exit">Exit demo<i data-lucide="log-out"></i></button></form>
         {% else %}<i data-lucide="building-2"></i> {{ client.name }}{% endif %}
       </div>
     </header>
