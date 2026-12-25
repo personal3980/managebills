@@ -2,6 +2,8 @@
 
 See [setup and recovery](README.md) before changing credentials, installing a seed or moving databases. The local profile binds to loopback. Only the public Compose profile is designed to serve other networks.
 
+The optional [HTTPS preview](README.md#temporary-https-preview-on-ec2) is a public test site. It keeps hosted transport and database protections, allows image/audio CAPTCHA and unverified email for testing, and rejects live payment keys. Use only test data. Launch without `--preview` for live traffic.
+
 ## Findings and controls
 
 | ID | Control | What to verify |

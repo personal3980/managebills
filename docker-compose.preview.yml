@@ -1,0 +1,22 @@
+# Layer over the HTTPS configuration only for an explicit --preview launch.
+# Compose replaces mounts with the same container path, retaining the TLS mounts.
+services:
+  mysql:
+    volumes: [preview_mysql:/var/lib/mysql]
+  migrate:
+    volumes: !override [mysql_ca:/trust:ro]
+    command: ["python", "manage.py", "bootstrap_books"]
+  backup:
+    environment:
+      BACKUP_S3_BUCKET: ""
+    volumes: [preview_backups:/app/var/backups]
+  web:
+    environment:
+      MB_PREVIEW: "1"
+      SHOW_SAMPLE_FILES: "0"
+    volumes: [preview_chroma:/app/var/chroma]
+
+volumes:
+  preview_mysql:
+  preview_chroma:
+  preview_backups:

@@ -1,0 +1,8 @@
+# Check live credentials before downloading or building images.
+services:
+  web:
+    environment:
+      EMAIL_HOST: ${EMAIL_HOST:?Set the production SMTP host in .env}
+      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:?Set the production sender in .env}
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:?Set the production Turnstile site key in .env}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:?Set the production Turnstile secret in .env}

@@ -1,4 +1,4 @@
-"""One use per browser and form. Public installations must use managed verification."""
+"""One use per browser and form. Live installations require managed verification."""
 
 import base64
 import secrets
@@ -85,7 +85,9 @@ def verify(request, action):
         return RETRY
     if not settings.TURNSTILE_SITE_KEY:
         answer = request.POST.get("captcha_code", "").strip()
-        if settings.PRODUCTION or not constant_time_compare(answer, local_code(ticket)):
+        if settings.PRODUCTION and not settings.PREVIEW:
+            return RETRY
+        if not constant_time_compare(answer, local_code(ticket)):
             return RETRY
         return None
 

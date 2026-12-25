@@ -2,9 +2,15 @@
 set -eu
 cd "$(dirname "$0")"
 
-if [ "$#" -gt 1 ]; then
-    echo "Usage: ./start.sh [public-hostname]" >&2
+usage() {
+    echo "Usage: ./start.sh [public-hostname [--preview]]" >&2
     exit 2
+}
+if [ "$#" -gt 2 ] || [ "${1:-}" = "--preview" ]; then
+    usage
+fi
+if [ "$#" -eq 2 ] && { [ -z "$1" ] || [ "$2" != "--preview" ]; }; then
+    usage
 fi
 if ! command -v docker >/dev/null 2>&1; then
     echo "Docker CLI not found. Install Docker Engine or Docker Desktop." >&2
@@ -26,7 +32,12 @@ fi
 export WEB_PUBLIC_HOST="${1:-}"
 export COMPOSE_FILE=docker-compose.yml
 if [ -n "$WEB_PUBLIC_HOST" ]; then
-    export COMPOSE_FILE=docker-compose.yml:docker-compose.public.yml
+    if [ "${2:-}" = "--preview" ]; then
+        echo "HTTPS preview uses separate test data. Live payments are disabled."
+        export COMPOSE_FILE=docker-compose.yml:docker-compose.public.yml:docker-compose.preview.yml
+    else
+        export COMPOSE_FILE=docker-compose.yml:docker-compose.public.yml:docker-compose.live.yml
+    fi
 fi
 
 # Keep .env owned by the invoking user when Docker requires sudo on Linux.

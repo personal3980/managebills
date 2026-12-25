@@ -134,6 +134,8 @@ BACKUP_DIRECTORY = getenv("BACKUP_DIRECTORY", "")
 
 
 PRODUCTION = getenv("MB_PRODUCTION") == "1"
+# Explicit HTTPS test deployment. Keep the production host, TLS, DB and scanner checks.
+PREVIEW = PRODUCTION and getenv("MB_PREVIEW") == "1"
 SESSION_COOKIE_AGE = 8 * 3600
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 SESSION_IDLE_SECONDS = 1800
@@ -148,7 +150,7 @@ EMAIL_USE_TLS = True
 EMAIL_PORT = int(getenv("EMAIL_PORT", "587"))
 EMAIL_TIMEOUT = 10
 DEFAULT_FROM_EMAIL = getenv("DEFAULT_FROM_EMAIL", "")
-VERIFY_EMAIL = PRODUCTION or bool(EMAIL_HOST)
+VERIFY_EMAIL = (PRODUCTION and not PREVIEW) or bool(EMAIL_HOST)
 BACKUP_KEY = getenv("BACKUP_KEY", "")
 GLOBAL_AI_CENTS = int(getenv("GLOBAL_AI_CENTS", "1000"))
 DEMO_NETWORK_CENTS = int(getenv("DEMO_NETWORK_CENTS", "100"))
@@ -181,20 +183,26 @@ if PRODUCTION:
         or DATABASES["default"]["USER"] == "root"
     ):
         raise ImproperlyConfigured("Use a dedicated MySQL account, strong password and trusted CA.")
-    if (
+    if VERIFY_EMAIL and (
         not EMAIL_HOST
         or not DEFAULT_FROM_EMAIL
         or EMAIL_BACKEND != "django.core.mail.backends.smtp.EmailBackend"
     ):
         raise ImproperlyConfigured("Production signup requires an SMTP host and sender.")
-    if (RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET or RAZORPAY_WEBHOOK_SECRET) and (
-        not RAZORPAY_KEY_ID.startswith("rzp_live_")
-        or not RAZORPAY_KEY_SECRET
-        or not RAZORPAY_WEBHOOK_SECRET
-    ):
-        raise ImproperlyConfigured(
-            "Use live Razorpay credentials with a webhook secret, or disable payments."
-        )
+    if RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET or RAZORPAY_WEBHOOK_SECRET:
+        if PREVIEW:
+            if not RAZORPAY_KEY_ID.startswith("rzp_test_") or not RAZORPAY_KEY_SECRET:
+                raise ImproperlyConfigured(
+                    "Use a Razorpay test key pair or disable preview payments."
+                )
+        elif (
+            not RAZORPAY_KEY_ID.startswith("rzp_live_")
+            or not RAZORPAY_KEY_SECRET
+            or not RAZORPAY_WEBHOOK_SECRET
+        ):
+            raise ImproperlyConfigured(
+                "Use live Razorpay credentials with a webhook secret, or disable payments."
+            )
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -213,7 +221,7 @@ TURNSTILE_SECRET_KEY = getenv("TURNSTILE_SECRET_KEY", "").strip()
 if bool(TURNSTILE_SITE_KEY) != bool(TURNSTILE_SECRET_KEY):
     raise ImproperlyConfigured("Configure both Turnstile keys together.")
 if PRODUCTION and (
-    not TURNSTILE_SITE_KEY
+    (not TURNSTILE_SITE_KEY and not PREVIEW)
     or any(
         key.startswith(("1x000000", "2x000000", "3x000000"))
         for key in (TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY)

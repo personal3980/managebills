@@ -10,6 +10,7 @@ Use Docker Desktop in Linux container mode or Docker Engine with current Compose
 | --- | --- | --- |
 | macOS or Ubuntu | `./start.sh` | [Local app](http://127.0.0.1:8000/) |
 | Windows | `.\start.bat` | [Local app](http://127.0.0.1:8000/) |
+| EC2 with local test settings | `./start.sh bills.example.com --preview` | HTTPS with separate test data |
 | EC2 after the production setup below | `./start.sh bills.example.com` | HTTPS on your own domain |
 
 **Upgrading the original Docker installation** requires migrating its old accounts once. Skip this section if your current install already uses `mb_web`. Keep the original MySQL container running. Verify a current backup using the original version before switching. With the new code, the same Compose project and an installed Python environment, run `python docker/prepare_env.py`, then `python scripts/upgrade_docker.py`, then `./start.sh`. This rotates only project Docker credentials and encrypts the old SQL seed after validating the copy. Editing the password variables alone cannot change initialized MySQL accounts.
@@ -29,11 +30,27 @@ Use a private terminal. Enter the administrator password, add the displayed setu
 
 CAPTCHA is required for customer sign-in, customer registration, admin sign-in, and the staff-only **Add user** and **Add client** forms. No public admin registration is available. Admin MFA and login throttling remain in effect. The standalone demo button is unchanged.
 
-- **Local development** works with both Turnstile keys blank. Enter the six digits in the image, use the speaker for an audio version, or refresh the code without retyping the form. Each challenge expires after five minutes. A submission consumes it even when the answer or password is incorrect.
-- **Public hosting** requires a [Cloudflare Turnstile widget](https://developers.cloudflare.com/turnstile/get-started/). In the [Cloudflare dashboard](https://dash.cloudflare.com/), create a Managed widget and allow only your production hostname. Save its site key in `TURNSTILE_SITE_KEY` and its private secret in `TURNSTILE_SECRET_KEY` in the server's private `.env`. Restart with the public hostname. Never put the secret in HTML or Git.
-- The server validates the provider response, hostname, form action and browser-bound challenge, and rejects a replay. A failed verification or provider outage blocks the submission. The public service refuses to start with missing or standard test keys. Keep the client browser and server able to reach `challenges.cloudflare.com`.
+- **Local development and HTTPS preview** work with both Turnstile keys blank. Enter the six digits in the image, use the speaker for an audio version, or refresh the code without retyping the form. Each challenge expires after five minutes. A submission consumes it even when the answer or password is incorrect.
+- **Live hosting** requires a [Cloudflare Turnstile widget](https://developers.cloudflare.com/turnstile/get-started/). In the [Cloudflare dashboard](https://dash.cloudflare.com/), create a Managed widget and allow only your production hostname. Save its site key in `TURNSTILE_SITE_KEY` and its private secret in `TURNSTILE_SECRET_KEY` in the server's private `.env`. Restart with the public hostname. Never put the secret in HTML or Git.
+- The server validates the provider response, hostname, form action and browser-bound challenge, and rejects a replay. A failed verification or provider outage blocks the submission. The live service refuses to start with missing or standard test keys. Keep the client browser and server able to reach `challenges.cloudflare.com`.
 
 CAPTCHA reduces automated submissions. It cannot guarantee that every user is human. Keep rate limits, email verification, MFA and AI spending caps active.
+
+### Temporary HTTPS preview on EC2
+
+Point the domain at EC2 and allow ports 80 and 443. Keep your local `ALLOWED_HOSTS` and `SITE_URL` values. The launcher sets the HTTPS origin and allowed hosts from the domain. Caddy handles certificates, redirects HTTP requests to HTTPS and forwards them to the app on private port 8000. Replace the example hostname with your own.
+
+```sh
+sudo ./start.sh bills.example.com --preview
+```
+
+Leave `EMAIL_HOST` and `DEFAULT_FROM_EMAIL` blank to skip email codes. Leave both Turnstile keys blank to use the image/audio CAPTCHA. Complete provider settings still enable those checks. For checkout, use a Razorpay test key pair or clear all three Razorpay fields. Live keys are rejected. On Windows use `.\start.bat bills.example.com --preview`.
+
+The preview is reachable by anyone who can reach the domain. Use test data only. A configured OpenAI key can incur real charges. Use `BLOCK_AI=1` if you want to pause AI. HTTPS, admin MFA, throttling and upload scanning stay enabled.
+
+Preview uses separate persistent MySQL, Chroma and backup volumes. It starts with test plans, skips the live seed and does not upload backups to S3. Preview accounts, including admins, stay in preview. Use the same flag for each preview start.
+
+To go live, configure the credentials below and run `sudo ./start.sh bills.example.com` without the flag. The normal database and backups are used again. Keep the same Compose project name and preserve the database credentials and backup key. If this is the first live start, create a live administrator and plans.
 
 ### EC2 and production
 
@@ -75,7 +92,7 @@ docker compose exec web python manage.py bootstrap_books --status
 docker compose run --rm --no-deps migrate python manage.py test
 ```
 
-Use the host argument again when restarting public deployments.
+Use the host argument again when restarting public deployments. Include `--preview` on every preview restart.
 
 ## Run without Docker
 

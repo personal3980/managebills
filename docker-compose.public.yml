@@ -8,14 +8,12 @@ services:
       MB_PRODUCTION: "1"
       SITE_URL: https://${WEB_PUBLIC_HOST:?Specify public DNS hostname}
       ALLOWED_HOSTS: "127.0.0.1,${WEB_PUBLIC_HOST}"
-      # Check mandatory production settings before downloading or building images.
-      EMAIL_HOST: ${EMAIL_HOST:?Set the production SMTP host in .env}
-      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:?Set the production sender in .env}
-      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:?Set the production Turnstile site key in .env}
-      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:?Set the production Turnstile secret in .env}
       TRUSTED_PROXY: 172.29.157.2
       SCANNER_HOST: scanner
-    networks: [default,edge]
+    # The web service starts first. Keep the proxy's trusted address reserved.
+    networks:
+      default: {}
+      edge: {ipv4_address: 172.29.157.3}
   proxy:
     image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     environment:

@@ -11,6 +11,9 @@
   <script src="{% static 'vendor/lucide.min.js' %}"></script>
 </head>
 <body>
+  {% if request.preview %}
+    <div class="preview-notice" role="status"><strong>Test site</strong> · Use sample data only. Payments are simulated.</div>
+  {% endif %}
   {% block body %}{% endblock %}
   <script nonce="{{ request.nonce }}">lucide.createIcons()</script>
 </body>

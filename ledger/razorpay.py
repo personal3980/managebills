@@ -12,12 +12,10 @@ class GatewayError(Exception):
 
 
 def configured():
-    if settings.PRODUCTION and not settings.RAZORPAY_KEY_ID.startswith("rzp_live_"):
-        return False
-    return bool(
-        settings.RAZORPAY_KEY_ID.startswith(("rzp_test_", "rzp_live_"))
-        and settings.RAZORPAY_KEY_SECRET
-    )
+    prefixes = ("rzp_test_", "rzp_live_")
+    if settings.PRODUCTION:
+        prefixes = ("rzp_test_",) if settings.PREVIEW else ("rzp_live_",)
+    return bool(settings.RAZORPAY_KEY_ID.startswith(prefixes) and settings.RAZORPAY_KEY_SECRET)
 
 
 def test_mode():
