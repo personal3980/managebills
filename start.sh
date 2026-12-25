@@ -40,8 +40,17 @@ if [ -n "$WEB_PUBLIC_HOST" ]; then
     fi
 fi
 
-# Keep .env owned by the invoking user when Docker requires sudo on Linux.
-docker run --rm --network none --user "${SUDO_UID:-$(id -u)}:${SUDO_GID:-$(id -g)}" -e WEB_PUBLIC_HOST \
-    -v "$PWD:/project" -w /project python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 python docker/prepare_env.py
+# Exercise the same execution policy as certificates before a lengthy build.
+# Run as the invoking user so sudo does not leave a root-owned .env.
+if ! docker run --rm --network none --security-opt no-new-privileges:true \
+    --user "${SUDO_UID:-$(id -u)}:${SUDO_GID:-$(id -g)}" -e WEB_PUBLIC_HOST \
+    -v "$PWD:/project" -w /project python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 python docker/prepare_env.py; then
+    case "$(docker info --format '{{.DockerRootDir}}')" in
+        /var/snap/docker/*)
+            echo "Snap Docker is active. For 'operation not permitted', check the AppArmor notes in README.md before retrying." >&2
+            ;;
+    esac
+    exit 1
+fi
 docker compose up -d --build --wait
 docker compose exec -T web python manage.py bootstrap_books --status
