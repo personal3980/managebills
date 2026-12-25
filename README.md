@@ -37,6 +37,8 @@ CAPTCHA reduces automated submissions. It cannot guarantee that every user is hu
 
 ### EC2 and production
 
+**If Docker is running but the launcher stops**, run `docker compose version` and `docker info` as the deployment user. If Compose works and Docker reports permission denied on `/var/run/docker.sock`, check `sudo docker info`. If that succeeds, use `sudo ./start.sh bills.example.com` after completing production setup. This runs the launcher with elevated privileges, so use a trusted checkout. Keep `.env` private with `chmod 600 .env`. Do not make the Docker socket world-writable. Membership in the Docker group grants [root-level access](https://docs.docker.com/engine/install/linux-postinstall/).
+
 Point a DNS name at EC2, allow inbound TCP 80 and 443 and keep 8000, 3306 and 3307 private. The public Compose file routes HTTP to HTTPS through Caddy. The web process listens on port 8000 internally. The host argument now selects the secure public deployment and must be a DNS name with a valid certificate. Do not expose the local profile to the Internet. Use a separate production installation with its own credentials and database. Use an x86-64 EC2 instance for the official ClamAV container. Allocate memory for ClamAV, the application and MySQL. The local profile supports Apple Silicon.
 
 1. Create a private `.env` from [example.env](example.env) in the production checkout. The launcher fills empty installation secrets. Keep it outside version control. Configure the two Turnstile keys as described above. Use a fresh OpenAI project key if enabling AI.
