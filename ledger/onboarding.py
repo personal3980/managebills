@@ -10,7 +10,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
-from . import payments, razorpay
+from . import payments, razorpay, verification
 from .models import Client
 
 
@@ -59,6 +59,9 @@ def signup(request):
             form.add_error("username", "That username is taken. Try another or sign in.")
         else:
             login(request, owner)
+            if not verification.verified(owner):
+                verification.send_code(owner)
+                return redirect("verify-email")
             return redirect("purchase")
     return render(
         request,
@@ -86,7 +89,9 @@ def purchase(request):
     client = Client.objects.filter(owner=request.user, active=True, demo_until__isnull=True).first()
     if not client:
         return redirect("home")
-    if not client.requires_purchase:
+    if not verification.verified(request.user):
+        return redirect("verify-email")
+    if not client.purchase_needed:
         return redirect("/?section=billing")
 
     configured = razorpay.configured()

@@ -1,9 +1,12 @@
-"""Reserve the maximum cost in MySQL before each paid demo request."""
+"""Reserve the maximum cost in MySQL before every billable request."""
 
+from django.conf import settings
+from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
-from ledger.models import DemoBudget
+from ledger.models import DemoBudget, SecurityCounter
+from ledger.security import consume
 
 # Billionths of a US dollar. Standard OpenAI pricing, checked 2026-12-25.
 # https://developers.openai.com/api/docs/pricing
@@ -18,7 +21,7 @@ INSUFFICIENT = (
     "This request would exceed the demo's $0.20 AI limit. "
     "You can still browse bills, view reports and download exports."
 )
-UNPRICED = "This AI model is unavailable in the demo because its cost cannot be verified."
+UNPRICED = "This AI model is unavailable because its cost cannot be verified."
 EXPIRED = "This demo's AI allowance has expired. Please return to the login page."
 
 
@@ -47,7 +50,9 @@ def notice(client):
 def require(client, model, supported, minimum=1):
     if model != supported:
         raise BudgetError(UNPRICED)
-    if not active(client).filter(used_nusd__lte=LIMIT - minimum).exists():
+    if settings.BLOCK_AI:
+        raise BudgetError("AI is temporarily disabled. Your books remain available.")
+    if client.demo_until and not active(client).filter(used_nusd__lte=LIMIT - minimum).exists():
         deny(client)
 
 
@@ -56,21 +61,53 @@ def deny(client):
     raise BudgetError(notice(client) or INSUFFICIENT)
 
 
+CENT = 10_000_000
+
+
+def windows(client):
+    yield "global", settings.GLOBAL_AI_CENTS, 86400
+    if client.demo_until:
+        source = active(client).values_list("network_hash", flat=True).first()
+        if source:
+            yield "network:" + source, settings.DEMO_NETWORK_CENTS, 86400
+    else:
+        plan = client.plan
+        yield f"client:{client.pk}", plan.daily_ai_cents if plan else 200, 86400
+        yield f"monthly:{client.pk}", plan.monthly_ai_cents if plan else 2000, None
+
+
 def request(client, ceiling, send, cost):
-    # A conditional UPDATE protects the same allowance across concurrent workers.
-    # Never hold a database lock across the network request.
-    if ceiling <= 0 or not active(client).filter(used_nusd__lte=LIMIT - ceiling).update(
-        used_nusd=F("used_nusd") + ceiling, denied=False
-    ):
+    """Reserve all limits together before network I/O, refund only confirmed savings."""
+    if ceiling <= 0 or settings.BLOCK_AI:
+        raise BudgetError("AI is currently unavailable.")
+    keys = []
+    try:
+        with transaction.atomic():
+            for name, cents, period in windows(client):
+                key = consume("ai:" + name, cents * CENT, period, ceiling)
+                if not key:
+                    raise BudgetError(
+                        "AI spending limit reached. Books and exports are still available."
+                    )
+                keys.append(key)
+            if client.demo_until and not active(client).filter(
+                used_nusd__lte=LIMIT - ceiling
+            ).update(used_nusd=F("used_nusd") + ceiling, denied=False):
+                raise OverflowError
+    except OverflowError:
         deny(client)
     response = send()
-    # A timeout, partial response or missing usage may still have been billed.
-    # Leave the reservation charged unless the provider confirms a lower cost.
     usage = getattr(response, "usage", None)
     if usage is not None:
         actual = cost(usage)
-        if actual is not None and 0 <= actual < ceiling:
-            active(client).update(used_nusd=F("used_nusd") - (ceiling - actual))
+        if isinstance(actual, int) and 0 <= actual < ceiling:
+            with transaction.atomic():
+                for key in keys:
+                    SecurityCounter.objects.filter(pk=key).update(
+                        value=F("value") - (ceiling - actual)
+                    )
+                if client.demo_until:
+                    active(client).update(used_nusd=F("used_nusd") - (ceiling - actual))
     return response
 
 

@@ -1,31 +1,14 @@
 #!/bin/bash
-# Run by the official MySQL entrypoint only when /var/lib/mysql is empty.
-# Keep the completion flag in that volume so a failed import cannot pass health checks.
+# Executed once on an empty volume. Only the migration account owns the schema.
 set -eu
-
-run_sql() {
-    MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --protocol=socket -u root "$MYSQL_DATABASE"
-}
-
-if [ ! -r /seed ] || [ ! -x /seed ]; then
-    echo "The MySQL user cannot read the seed directory." >&2
-    exit 1
-fi
-
-if [ -e /seed/initial.sql ]; then
-    echo "Importing the ManageBills snapshot once."
-    test -s /seed/initial.sql || { echo "Empty seed file" >&2; exit 1; }
-    run_sql < /seed/initial.sql
-    # Embeddings belong to a separate, initially empty Chroma volume.
-    run_sql <<'SQL'
-UPDATE ledger_bill SET indexed = '';
-UPDATE ledger_passage SET indexed = '';
-SQL
-fi
-
-# Scope privileges for the existing backup verifier and Django's test database.
-run_sql <<'SQL'
-GRANT ALL ON `mb\_restore\_%`.* TO 'managebills'@'%';
-GRANT ALL ON `test\_managebills`.* TO 'managebills'@'%';
+[[ "$MYSQL_DATABASE" =~ ^[a-zA-Z0-9_]+$ ]]
+[[ "$WEB_PASSWORD" =~ ^[a-f0-9]{64}$ && "$BACKUP_PASSWORD" =~ ^[a-f0-9]{64}$ ]]
+MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --protocol=socket -uroot <<SQL
+CREATE USER 'mb_web'@'%' IDENTIFIED BY '$WEB_PASSWORD' REQUIRE SSL;
+GRANT SELECT, INSERT, UPDATE, DELETE ON \`$MYSQL_DATABASE\`.* TO 'mb_web'@'%';
+CREATE USER 'mb_backup'@'%' IDENTIFIED BY '$BACKUP_PASSWORD' REQUIRE SSL;
+GRANT SELECT, SHOW VIEW ON \`$MYSQL_DATABASE\`.* TO 'mb_backup'@'%';
+GRANT ALL ON \`mb\_restore\_%\`.* TO 'mb_backup'@'%';
+GRANT ALL ON \`test\_$MYSQL_DATABASE\`.* TO 'managebills'@'%';
 SQL
 touch /var/lib/mysql/.managebills-ready

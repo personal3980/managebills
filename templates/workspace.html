@@ -104,7 +104,7 @@
             <select aria-label="Microphone input"></select>
           </label>
         {% endif %}
-        <small>Only this workspace · Review entries before saving. {% if ai_enabled %}Voice uses OpenAI transcription.{% else %}Local search · Voice uses browser recognition where available.{% endif %}</small>
+        <small><a href="/privacy/" target="_blank" rel="noopener">Privacy</a> · Only this workspace · Review entries before saving. {% if ai_enabled %}Voice uses OpenAI transcription.{% else %}Local search · Voice uses browser recognition where available.{% endif %}</small>
       </section>
       <template id="entry-review">
         <form class="entry-card">
@@ -144,7 +144,7 @@
       </section>
       <section id="billing" class="panel tools" hidden>
         <h2>Current plan · {% if expires %}Demo{% elif client.plan.test_only and not test_mode %}Unassigned{% else %}{{ client.plan|default:"Unassigned" }}{% endif %}</h2>
-        {% if expires %}<p>Payments are disabled in the demo. Your data expires after 30 minutes.</p>
+        {% if expires %}<p>Payments are disabled in the demo. Your workspace expires after 30 minutes.</p>
         {% elif not checkout_enabled %}<p>Checkout is currently unavailable.</p>
         {% elif test_mode %}<p>Razorpay test mode · No real money will be charged.</p>
         {% else %}<p>One-time payment via Razorpay</p>{% endif %}
@@ -186,7 +186,7 @@
   </div>
   {% if not expires %}<p class="sample-note">Importing a sample adds it to your live books. Use the demo for practice.</p>{% endif %}
   {% endif %}
-  <small>{% if ai_enabled %}Extraction and search use OpenAI.{% else %}Local mode supports structured files and text notes. Enable OpenAI for scans and free-form bills.{% endif %} {% if expires %}Demo data expires in 30 minutes. Use fictional data only.{% endif %}</small>
+  <small>{% if ai_enabled %}Extraction and search use OpenAI.{% else %}Local mode supports structured files and text notes. Enable OpenAI for scans and free-form bills.{% endif %} {% if expires %}Demo workspace access expires in 30 minutes. Use fictional data only.{% endif %}</small>
 </dialog>
 <dialog id="review">
   <div class="row"><h2>Review import</h2><button class="icon close" aria-label="Close review"><i data-lucide="x"></i></button></div>

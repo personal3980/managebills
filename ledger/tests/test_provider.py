@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import httpx
 from django.conf import settings
-from django.test import SimpleTestCase, override_settings
+from django.test import TestCase, override_settings
 from openai import OpenAI
 
 from ledger.models import Client
@@ -13,10 +13,14 @@ from ledger.services import ai, assistant, imports, vectors
 
 
 @override_settings(OPENAI_CHAT_API_KEY="fixture")
-class ProviderTests(SimpleTestCase):
+class ProviderTests(TestCase):
     def test_structured_output_and_embeddings(self):
         def handler(request):
             data = json.loads(request.content)
+            if request.url.path.endswith("/input_tokens"):
+                return httpx.Response(
+                    200, json={"input_tokens": 128, "object": "response.input_tokens"}
+                )
             if request.url.path.endswith("/embeddings"):
                 self.assertEqual(data["model"], settings.OPENAI_EMBEDDING_MODEL)
                 self.assertEqual(data["input"], ["a", "b"])
@@ -71,7 +75,7 @@ class ProviderTests(SimpleTestCase):
 
         with httpx.Client(transport=httpx.MockTransport(handler)) as transport:
             sdk = OpenAI(api_key="fixture", http_client=transport)
-            client = Client()
+            client = Client.objects.create(name="Fixture")
             with patch.object(ai, "provider", return_value=sdk):
                 self.assertEqual(
                     ai.parse(assistant.Plan, "Plan", "overdue", client=client).metric, "overdue"

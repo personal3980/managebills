@@ -11,9 +11,10 @@ from .services import demo_budget
 
 def current_client(request):
     if request.user.is_authenticated:
-        return Client.objects.filter(
+        client = Client.objects.filter(
             owner=request.user, active=True, requires_purchase=False, demo_until__isnull=True
         ).first()
+        return client if client and client.available else None
     demo_id = request.session.get("demo_id")
     if demo_id:
         return Client.objects.filter(pk=demo_id, active=True, demo_until__gt=timezone.now()).first()

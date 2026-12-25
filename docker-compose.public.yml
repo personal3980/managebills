@@ -1,0 +1,44 @@
+# Add this file only for a public DNS name. Only Caddy publishes public ports.
+services:
+  mysql:
+    ports: !reset []
+  web:
+    ports: !reset []
+    environment:
+      MB_PRODUCTION: "1"
+      SITE_URL: https://${WEB_PUBLIC_HOST:?Specify public DNS hostname}
+      ALLOWED_HOSTS: "127.0.0.1,${WEB_PUBLIC_HOST}"
+      TRUSTED_PROXY: 172.29.157.2
+      SCANNER_HOST: scanner
+    networks: [default,edge]
+  proxy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    environment:
+      WEB_PUBLIC_HOST: ${WEB_PUBLIC_HOST}
+    networks:
+      edge: {ipv4_address: 172.29.157.2}
+    ports: ["80:80","443:443"]
+    volumes: ["./docker/Caddyfile:/etc/caddy/Caddyfile:ro", "caddy_data:/data"]
+    restart: unless-stopped
+    depends_on:
+      web: {condition: service_healthy}
+    pids_limit: 128
+    mem_limit: 256m
+    cpus: 1
+    logging: {driver: local}
+  scanner:
+    platform: linux/amd64
+    image: clamav/clamav:stable@sha256:46eb6eaa5c37f92e472b9347090a5bb09f6d2ed57a0fce36af0843ddea98eddd
+    restart: unless-stopped
+    volumes: [definitions:/var/lib/clamav]
+    pids_limit: 128
+    mem_limit: 4g
+    cpus: 2
+    logging: {driver: local}
+networks:
+  edge:
+    ipam:
+      config: [{subnet: 172.29.157.0/28}]
+volumes:
+  caddy_data:
+  definitions:

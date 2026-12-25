@@ -23,6 +23,13 @@ def transcribe(audio, *, client):
         fmt = "wav"
     else:
         raise VoiceError("Record in WebM, MP4, Ogg or WAV format.")
+    from ledger import reader
+
+    demo_budget.require(client, settings.OPENAI_TRANSCRIPTION_MODEL, "gpt-4o-mini-transcribe")
+    try:
+        reader.read(data, fmt, audio=True)
+    except reader.InvalidFile as exc:
+        raise VoiceError(str(exc)) from exc
     model = settings.OPENAI_TRANSCRIPTION_MODEL
 
     def send():
@@ -31,13 +38,11 @@ def transcribe(audio, *, client):
             file=(f"message.{fmt}", data, f"audio/{fmt}"),
         )
 
-    if client.demo_until:
-        demo_budget.require(client, model, "gpt-4o-mini-transcribe")
-        # One unchunked transcription. Reserve the full model context and output cap.
-        ceiling = 16_000 * 3_000 + 2_000 * 5_000
-        result = demo_budget.request(client, ceiling, send, demo_budget.voice_cost)
-    else:
-        result = send()
+    demo_budget.require(client, model, "gpt-4o-mini-transcribe")
+    # One unchunked transcription. Reserve the full model context and output cap.
+    ceiling = 16_000 * 3_000 + 2_000 * 5_000
+    result = demo_budget.request(client, ceiling, send, demo_budget.voice_cost)
+
     text = result.text.strip()
     if not text:
         raise VoiceError("No speech detected. Please try again.")

@@ -4,66 +4,62 @@ ManageBills turns invoices, vouchers and spreadsheets into a client-specific MyS
 
 ## Start ManageBills
 
-Start Docker Desktop in Linux container mode, or Docker Engine with a recent Docker Compose plugin. Run one command from the project folder. You do not need Python or MySQL on the host.
+Use Docker Desktop in Linux container mode or Docker Engine with current Compose v2.24.4 or later. On a fresh checkout, the launcher generates a private `.env`, TLS certificates, database credentials and a backup encryption key. Keep a protected copy of the key separately from the backups. Losing it makes them unreadable.
 
-| Where | Command |
-| --- | --- |
-| macOS or Ubuntu, local access | `./start.sh` |
-| Windows PowerShell or Command Prompt | `.\start.bat` |
-| EC2 Ubuntu, access by public address | `./start.sh YOUR_EC2_PUBLIC_IP` |
+| Where | Command | Address |
+| --- | --- | --- |
+| macOS or Ubuntu | `./start.sh` | [Local app](http://127.0.0.1:8000/) |
+| Windows | `.\start.bat` | [Local app](http://127.0.0.1:8000/) |
+| EC2 after the production setup below | `./start.sh bills.example.com` | HTTPS on your own domain |
 
-**Moving an existing database?** Put its verified SQL backup in `var/docker-seed/mysql/initial.sql` **before the first launch**. Skip this for a new installation. The SQL backup is private and is excluded from the repository.
+**Upgrading the original Docker installation** requires migrating its old accounts once. Skip this section if your current install already uses `mb_web`. Keep the original MySQL container running. Verify a current backup using the original version before switching. With the new code, the same Compose project and an installed Python environment, run `python docker/prepare_env.py`, then `python scripts/upgrade_docker.py`, then `./start.sh`. This rotates only project Docker credentials and encrypts the old SQL seed after validating the copy. Editing the password variables alone cannot change initialized MySQL accounts.
 
-Both launchers create a missing `.env` from [example.env](example.env) with a random Django key and separate random MySQL passwords. They preserve existing settings, build the images, start MySQL and the web service, wait for health checks, then print the address and test plan count. Keep the generated `.env` with its database. Add your OpenAI or Razorpay credentials there when needed. Run the same launcher again after updates. If the executable bit was lost during transfer, use `sh start.sh`.
+### Administrator access
 
-Open [ManageBills locally](http://127.0.0.1:8000/) or use the printed URL. On EC2, run `./start.sh YOUR_EC2_PUBLIC_IP` with the instance's IPv4 address or DNS name, without a protocol or port. Open `http://YOUR_EC2_PUBLIC_IP/`. Either launcher publishes host port 80 to container port 8000 when given a public host. This overrides the local `WEB_PORT` value and adds the supplied host to Django's allowed hosts. Use the same argument for subsequent deployments.
-
-Make sure port 80 is free. Remove any old Compose override that publishes port 8000. If you set `DOCKER_SITE_URL`, check that it matches your public URL. For testing, allow inbound HTTP on TCP 80 from your IP in the EC2 security group. Keep TCP 8000 and MySQL private. Use HTTPS before entering credentials or financial data over a public network.
-
-Use **Explore live demo** without an account. For a new installation, create your first administrator with `docker compose exec web python manage.py createsuperuser`. No default users or passwords are seeded.
-
-### Choose the initial data before the first start
-
-- **Existing local installation** — Finish pending imports and stop the native web server. Leave its MySQL server running. In the configured host Python environment, run `.venv/bin/python manage.py prepare_docker_seed` once. This uses the existing backup tool and a temporary restore to verify the snapshot. It leaves the source database in place. Skip this command if `var/docker-seed/mysql/initial.sql` already exists.
-- **Existing verified backup** — Place a trusted ManageBills SQL backup at `var/docker-seed/mysql/initial.sql` with read access for the container's MySQL user. Protect the parent `var/docker-seed` directory with mode `0700`. The seed contains private account and business data. It is excluded from Git and the application image.
-- **Fresh installation** — Leave the seed file absent. Django creates the schema and three test plans. The startup check counts existing test plans without replacing edited or deleted plans. To check again, run `docker compose exec web python manage.py bootstrap_books --status`.
-
-The MySQL entrypoint reads the snapshot **only when the MySQL volume is first initialized**. The export excludes signed-in sessions, temporary demo workspaces and unfinished import jobs. Sign in again after moving. The app rebuilds search indexes from imported records. Later starts apply pending Django migrations and preserve edits, including removed plans. The original database and the Docker copy are independent.
-
-### Docker Compose details
-
-The images include MySQL 8.4, Python 3.12, the pinned Python packages, MySQL client tools and PDF fonts. Django, FastAPI and embedded Chroma run in a single web process. With a configured `.env`, the equivalent local startup commands are
+For a fresh installation, create a staff administrator. For existing administrators, run only the enrollment command.
 
 ```sh
-docker compose up -d --build --wait
+docker compose exec web python manage.py createsuperuser
+docker compose exec web python manage.py enroll_admin_mfa YOUR_ADMIN_USERNAME
+```
+
+Use a private terminal. Enter the administrator password, add the displayed setup key as a time-based entry in your authenticator app and confirm the six-digit code. Use the next code at [Django admin](http://127.0.0.1:8000/admin/). Each administrator needs a separate authenticator. Store recovery information securely. Enrollment refuses to replace an existing device. Restrict Docker and shell access to trusted operators.
+
+### EC2 and production
+
+Point a DNS name at EC2, allow inbound TCP 80 and 443 and keep 8000, 3306 and 3307 private. The public Compose file routes HTTP to HTTPS through Caddy. The web process listens on port 8000 internally. The host argument now selects the secure public deployment and must be a DNS name with a valid certificate. Do not expose the local profile to the Internet. Use a separate production installation with its own credentials and database. Use an x86-64 EC2 instance for the official ClamAV container. Allocate memory for ClamAV, the application and MySQL. The local profile supports Apple Silicon.
+
+1. Create a private `.env` from [example.env](example.env) in the production checkout. The launcher fills empty installation secrets. Keep it outside version control. Use a fresh OpenAI project key if enabling AI.
+2. Configure `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` and `DEFAULT_FROM_EMAIL` for STARTTLS. Production requires email verification before first purchase. The local sandbox skips email delivery when there is no SMTP host.
+3. Use live Razorpay keys and the matching live webhook secret, or leave all three fields blank to disable payments. Never promote the sandbox database. Add a live plan through admin.
+4. Run `./start.sh bills.example.com` with your hostname. Caddy obtains and renews certificates. The upload scanner must be ready before files will be accepted. The production web service trusts forwarded headers only from the configured proxy address. If changing the dedicated proxy subnet, update both addresses in `docker-compose.public.yml`.
+5. HSTS is enabled for the host. Enable `SECURE_HSTS_INCLUDE_SUBDOMAINS=1` and `SECURE_HSTS_PRELOAD=1` only after confirming all affected subdomains are permanently HTTPS-capable. Django will advise on these two optional flags when disabled. Check `docker compose exec web python manage.py check --deploy` and verify your real certificate, email delivery and webhook delivery.
+
+### Initial data and persistence
+
+A fresh database starts with three test plans, no default credentials and no example customer bills. Demo samples remain isolated. For migration, use `python manage.py prepare_docker_seed` on the source after configuring the backup role and key. Alternatively place a trusted encrypted snapshot at `var/docker-seed/mysql/initial.sql.enc` with its corresponding `BACKUP_KEY` in the destination environment. Keep the parent directory private. Never send your entire development environment to production.
+
+Only a blank application schema accepts the authenticated seed. An interrupted restore blocks startup. Existing tables are preserved, pending migrations run automatically, and restored embeddings are rebuilt. Do not prune or delete the named volumes `mysql_data`, `chroma_data`, `mysql_ca`, `mysql_certs`, `backups` or `caddy_data`. Keep the same Compose project name. A normal stop retains all books.
+
+| Service | Local binding | Public deployment |
+| --- | --- | --- |
+| Web | `127.0.0.1:8000` (WEB_PORT) | Private behind Caddy |
+| MySQL | `127.0.0.1:3307` (MYSQL_HOST_PORT) | Private TLS connection |
+| Caddy | Off | Ports 80 and 443 |
+| ClamAV | Off | Private scanner |
+
+The Docker runtime connects over verified TLS as `mb_web`. The single-use migration service and the scheduled backup service have separate credentials. The MySQL root password is separate. The single-node Docker database disables new binary logs to avoid retaining expired demo rows. This configuration does not provide replication or point-in-time recovery. Historical logs and any host snapshots have separate retention. Use encrypted EBS volumes on EC2.
+
+```sh
+docker compose stop
+./start.sh
 docker compose ps
+docker compose logs --tail 50 web backup
+docker compose exec web python manage.py bootstrap_books --status
+docker compose run --rm --no-deps migrate python manage.py test
 ```
 
-| Service | Host on this computer | Container | Host port setting |
-| --- | --- | --- | --- |
-| [ManageBills](http://127.0.0.1:8000/) | `127.0.0.1:8000` | `web:8000` | `WEB_PORT` |
-| ManageBills on EC2 | `0.0.0.0:80` | `web:8000` | Public host argument |
-| MySQL | `127.0.0.1:3307` | `mysql:3306` | `MYSQL_HOST_PORT` |
-
-The web container connects to `mysql:3306` as `managebills` using `MYSQL_PASSWORD`. Host connection settings stay available to the native installation on port 3306. The Docker root password defaults to `MYSQL_PASSWORD` when no override is set. Changing database credentials in `.env` after initialization does not change existing MySQL accounts.
-
-```sh
-docker compose stop                      # Stop both services
-docker compose start --wait              # Restart existing containers
-docker compose up -d --build --wait       # Apply code or configuration changes
-docker compose logs --tail 50 web         # Inspect startup
-docker compose exec web python manage.py test --noinput
-```
-
-Named volumes `mysql_data`, `chroma_data` and `backups` survive `stop` and `docker compose down`. Use `up` after `down`. **Avoid `docker compose down -v` and volume pruning** when keeping your data. Keep the same Compose project name to reuse those volumes. If the initial import fails, the MySQL health check blocks startup. Inspect `docker compose logs mysql` locally and preserve the volume before attempting recovery.
-
-For a verified backup outside Docker, run the following. Store another protected copy off the machine. The initial seed never updates itself.
-
-```sh
-docker compose exec web python manage.py backup_books
-mkdir -p -m 700 var/backups
-docker compose cp web:/app/var/backups/. var/backups/
-```
+Use the host argument again when restarting public deployments.
 
 ## Run without Docker
 
@@ -71,7 +67,7 @@ On a configured checkout, run the following from the project root.
 
 ```sh
 source .venv/bin/activate
-python -m uvicorn config.asgi:app --host 127.0.0.1 --port 8000
+python -m uvicorn config.asgi:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
 ## Try the app
@@ -105,24 +101,17 @@ Create an environment and a private configuration. The following commands preser
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
-python - <<'PY'
-import os, secrets
-from pathlib import Path
-if not Path(".env").exists():
-    template = Path("example.env").read_text()
-    with os.fdopen(os.open(".env", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as dest:
-        dest.write(template.replace("DJANGO_SECRET_KEY=", "DJANGO_SECRET_KEY="+secrets.token_urlsafe(60)))
-PY
+python -m pip install --require-hashes -r requirements.txt
+python docker/prepare_env.py
 ```
 
-Review [example.env](example.env). The defaults assume a local MySQL user `root` with password `root`, port 3306 and database `managebills`. These are local development values. Set a separate least-privilege account for deployment. Enter the MySQL password at the prompt.
+For native development provision the `managebills` schema and dedicated application, migration and backup accounts. The web account needs SELECT, INSERT, UPDATE and DELETE on the application schema only. Use `MYSQL_SOCKET` for local Unix socket authentication or configure certificate verification through `MYSQL_CA`. The native socket setup supports `NATIVE_MIGRATOR_PASSWORD` and `NATIVE_BACKUP_PASSWORD` for `mb_migrate` and `mb_backup` CLI jobs. The migrator manages the application and test schemas. The backup account needs SELECT and SHOW VIEW plus rights on disposable `mb_restore_*` schemas. Docker provisions equivalent roles automatically. Leave unrelated server accounts unchanged.
 
 ```sh
-mysql -h 127.0.0.1 -u root -p -e 'CREATE DATABASE IF NOT EXISTS managebills CHARACTER SET utf8mb4'
 python manage.py migrate
 python manage.py createsuperuser
-python -m uvicorn config.asgi:app --host 127.0.0.1 --port 8000
+python manage.py enroll_admin_mfa YOUR_ADMIN_USERNAME
+python -m uvicorn config.asgi:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
 Use the ASGI command above. It runs FastAPI, Django, static files and the maintenance loops on one origin. Django's standalone development server omits the dashboard API and scheduled cleanup. Run a single ASGI worker with this embedded Chroma configuration. Stop and restart the server after editing `.env`.
@@ -205,7 +194,7 @@ Voice input requires HTTPS or localhost and microphone permission. The recording
 
 ## Demo AI spending limit
 
-Each anonymous browser has a **US$0.20 OpenAI allowance for its 30-minute demo**. A signed, HTTP-only cookie shares the allowance across tabs and repeat visits until the original deadline. It cannot open a workspace. Signing out and returning creates separate books with the remaining allowance. Clearing cookies or using a different browser creates a new anonymous identity. Signed-in clients are outside this limit.
+Each anonymous browser has a **US$0.20 OpenAI allowance for its 30-minute demo**. A signed, HTTP-only cookie shares the allowance across tabs and repeat visits until the original deadline. It cannot open a workspace. Signing out and returning creates separate books with the remaining allowance. Clearing cookies or using a different browser creates a new anonymous identity. A separate network allowance defaults to $1 per UTC day, and the application-wide allowance defaults to $10 per UTC day. Set `DEMO_NETWORK_CENTS`, `GLOBAL_AI_CENTS` or `BLOCK_AI=1` and restart. Each plan has configurable daily and calendar-month limits in US cents. Defaults are $2 and $20 per client, including clients without a plan. Limits are local estimates at the supported rates. Keep provider-side limits in place too. An anonymous browser cannot establish unique human identity.
 
 MySQL reserves the maximum request cost before each paid call, including initial indexing, retries, background imports, chat, transcription and search. The app refunds unused credit when OpenAI reports usage. Timeouts and missing usage retain the full reservation. A large request can be declined before the last cent is spent. The demo shows a warning and keeps bills, reports, exports and local entries available. Unfinished indexing never rolls back a saved entry.
 
@@ -288,7 +277,7 @@ The server creates orders from stored plan prices in the currency’s smallest u
 
 The local checkout can confirm payments through the signed browser response and server API. For asynchronous updates, add a [webhook](https://razorpay.com/docs/webhooks/validate-test/) in the same dashboard mode with a public HTTPS URL ending in `/razorpay/webhook/`. Razorpay cannot deliver directly to localhost. Choose a separate random webhook secret, save it in both the dashboard and `RAZORPAY_WEBHOOK_SECRET`, and restart the app. Subscribe to `payment.authorized`, `payment.captured` and `payment.failed`. The endpoint rejects unsigned data and stays disabled without a webhook secret.
 
-Run `python manage.py reconcile_payments` to check outstanding orders after an outage. Duplicate deliveries are safe. Late failures cannot reverse a paid order, and late captures cannot replace a more recent paid plan. Manual deactivation is preserved. Historical gateway references remain in the database for audit and are excluded from reconciliation.
+Run `python manage.py reconcile_payments` to check outstanding orders after an outage. Production automatically checks recent orders hourly. Duplicate deliveries are safe. Late failures cannot reverse a paid order, and late captures cannot replace a more recent paid plan. Manual deactivation is preserved. Historical gateway references remain in the database for audit and are excluded from reconciliation.
 
 ## API compatibility
 
@@ -300,13 +289,31 @@ The browser submits `POST /upload/` with `file` and `review=1`. Poll `GET /impor
 
 For bill updates, supply a fresh UUID in `request_id` for each intended action. Reuse it for retries only. Legacy clients without an ID receive a stable identifier for identical fields on that bill. Use explicit IDs to make two intentional payments of the same amount. The ledger API returns money as decimal strings, including card and chart values.
 
+### Payment and account safeguards
+
+Subscribe to the capture, authorization and failure events above, `refund.processed` and all `payment.dispute.*` events. Signed events are checked against the provider. Partial refunds retain access. Full refunds, lost disputes and open or unresolved disputes suspend the affected purchase. A won dispute restores it. An earlier eligible purchase can still grant access. Review closed disputes manually. Books remain stored. Existing sandbox entitlements are marked on migration and are valid only in sandbox mode.
+
 ## Database recovery
 
-Run `python manage.py backup_books` for a verified SQL dump in `var/backups` or pass `--directory` with a private location. For daily backups set `BACKUP_DIRECTORY` to an absolute path on one ASGI instance. The scheduler checks hourly for a verified dump for the current UTC date. Automatic backups are off by default.
+Docker's backup service makes a verified, encrypted backup daily. To create and copy one now, run
 
-The command requires the MySQL client and mysqldump on PATH and permission to create and drop temporary databases. It copies a consistent snapshot, excludes session data, demo workspaces and unfinished reviews, then restores the resulting SQL to another disposable schema and compares table counts. It publishes the dump only after the checks pass. Dumps contain confidential information including password hashes. Use private encrypted storage, monitor free space and manage retention separately.
+```sh
+docker compose exec backup python manage.py backup_books --directory /app/var/backups
+mkdir -p -m 700 var/backups
+docker compose cp backup:/app/var/backups/. var/backups/
+```
 
-For recovery, stop writes, restore the selected file with `mysql new_empty_database < backup.sql`, point a separate installation at that database, run migrations and verify balances and users. Run `python manage.py reindex --full` with a fresh Chroma path before switching over. Restoring directly over a running database can lose newer entries.
+The backup restores a scratch copy to check counts and omits demo books, sessions, pending imports and pending verification codes. For an optional private offsite copy, set `BACKUP_S3_BUCKET` and `AWS_DEFAULT_REGION`. Provide an EC2 role limited to uploading to the bucket's `managebills/` prefix. Enable bucket versioning, public-access blocking and your retention policy. The hourly service retries unsent encrypted snapshots. Keep the encryption key in separate protected storage. Monitor free space and backup logs. Files are never automatically deleted by this installation.
+
+For recovery, start a separate blank installation using the encrypted seed procedure above. Verify all accounts, totals and search indexes before directing users to the recovered site. Avoid overwriting a running database. For native backups run `python manage.py backup_books` with the backup role.
+
+## Security operations
+
+See the [security review and deployment checklist](SECURITY.md) for the status of each finding.
+
+Normal sign-ins have an eight-hour lifetime, with a 30-minute inactivity timeout and a 15-minute admin timeout. Shared database counters limit login, signup, verification, demos, queries, uploads, voice and checkout requests. Authentication, administrator actions and downloads emit metadata-only audit events. The default server suppresses access logs containing search strings. Configure protected log collection and retention externally. Privacy details are at `/privacy/`.
+
+Uploads are limited to 5 MB, 120 PDF pages, 30 workbook sheets, 100 chunks and 24 MB of serialized intermediate data. Decoding runs in a process with a 25-second timeout and Linux memory and CPU limits. Audio duration is measured server-side. The production scanner fails closed. The dependency lock includes hashes. The security workflow runs the application tests and dependency and image checks on pushes, pull requests and a weekly schedule. Review findings before releases.
 
 ## Tests and operations
 
@@ -337,5 +344,3 @@ The Django suite requires permission to create and drop a separate `test_manageb
 | `var/` | Private runtime data excluded from Git |
 
 The handwritten account PDFs embed [Kalam](ledger/fonts/OFL.txt) by Indian Type Foundry. Bill PDFs embed [Inter](ledger/fonts/inter/OFL.txt) in regular and bold weights. Both fonts use the SIL Open Font License. The bundled frontend dependencies are served locally. Their licenses are in `static/vendor/`. Django supplies jQuery.
-
-For HTTPS deployments, set the public HTTPS origin in `SITE_URL`, update `ALLOWED_HOSTS` and set `SECURE_HSTS_SECONDS` after verifying HTTPS works. Keep `SECURE_HSTS_INCLUDE_SUBDOMAINS` and `SECURE_HSTS_PRELOAD` off unless the domain operator has confirmed the corresponding HTTPS policies. Review `python manage.py check --deploy`, use HTTPS, a private database user, request throttling for login and demo routes, spending controls, encrypted backups, monitoring and an appropriate data retention policy. This configuration targets a single local application process.

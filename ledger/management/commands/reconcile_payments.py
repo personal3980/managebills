@@ -1,4 +1,7 @@
+from datetime import timedelta
+
 from django.core.management.base import BaseCommand, CommandError
+from django.utils import timezone
 
 from ledger import payments, razorpay
 
@@ -10,8 +13,13 @@ class Command(BaseCommand):
         if not razorpay.configured():
             raise CommandError("Razorpay is not configured.")
         failures = []
-        orders = payments.current_orders().filter(
-            status__in=["pending", "failed", "authorized", "superseded"]
+        orders = (
+            payments.current_orders()
+            .filter(
+                status__in=["pending", "authorized", "failed", "superseded", "paid", "disputed"],
+                updated__gte=timezone.now() - timedelta(days=90),
+            )
+            .order_by("updated")
         )
         for payment in orders.iterator():
             try:

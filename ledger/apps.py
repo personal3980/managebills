@@ -6,13 +6,16 @@ class LedgerConfig(AppConfig):
     name = "ledger"
 
     def ready(self):
-        from django.contrib.auth.signals import user_logged_in
-
-        user_logged_in.connect(reset_demo)
+        from django.contrib.auth.signals import user_logged_in, user_logged_out, user_login_failed
         from django.db.models.signals import post_delete
 
         from .models import Client
+        from .security import audit_login, audit_logout
 
+        user_logged_in.connect(reset_demo)
+        user_logged_in.connect(audit_login)
+        user_login_failed.connect(audit_login)
+        user_logged_out.connect(audit_logout)
         post_delete.connect(retire_index, sender=Client)
 
 

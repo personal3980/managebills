@@ -30,3 +30,16 @@ class LedgerCase(TestCase):
             document=self.doc,
         )
         return Bill.objects.create(number=number, **{**fields, **kwargs})
+
+
+def audio_fixture(seconds=1):
+    import wave
+    from io import BytesIO
+
+    audio = BytesIO()
+    with wave.open(audio, "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(8000)
+        out.writeframes(bytes(16000 * seconds))
+    return audio.getvalue()

@@ -17,3 +17,8 @@ httpx>=0.28,<1
 pydantic>=2.10,<3
 python-dateutil>=2.9,<5
 uharfbuzz>=0.50,<1
+
+cryptography>=46
+django-otp>=1.6,<2
+av>=16
+boto3>=1.35,<2

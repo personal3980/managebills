@@ -38,13 +38,14 @@
       </form>
       <div class="divider">or</div>
       <form method="post" action="/demo/">{% csrf_token %}
-        <button class="secondary full" onclick="if(this.form.checkValidity()) this.innerText='Opening demo…'"><i data-lucide="sparkles"></i> Explore live demo</button>
+        <button class="secondary full"><i data-lucide="sparkles"></i> Explore live demo</button>
       </form>
-      <small class="demo-hint">No account needed · Private 30-minute session</small>
+      <small class="demo-hint">No account needed · Private 30-minute session · <a href="/privacy/">Privacy</a></small>
     </div>
   </section>
 </main>
-<script>
+<script nonce="{{ request.nonce }}">
+$('form[action="/demo/"]').on('submit', function () {$(this).find('button').text('Opening demo…');});
 $('#show').on('click', function() {
   const visible = $('#password').attr('type') === 'text';
   $('#password').attr('type', visible ? 'password' : 'text');

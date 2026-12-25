@@ -1,6 +1,5 @@
 """Create and verify a private, restorable MySQL dump without temporary workspaces."""
 
-import os
 import re
 import subprocess
 import tempfile
@@ -13,7 +12,8 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, connections
 from django.utils import timezone
 
-from ledger.models import Client, DemoBudget, ImportJob
+from ledger.models import Client, DemoBudget, EmailChallenge, ImportJob, SecurityCounter
+from ledger.secure_files import convert
 
 
 @contextmanager
@@ -43,12 +43,14 @@ def counts(name):
 
 
 def export(directory):
+    if not settings.BACKUP_KEY:
+        raise CommandError("Set BACKUP_KEY outside the backup directory before exporting.")
     cfg = connection.settings_dict
     source = cfg["NAME"]
     if not re.fullmatch(r"[a-zA-Z0-9_]+", source):
         raise CommandError("Use a database name containing letters, digits and underscores.")
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-    target = directory / (source + "-" + timezone.now().strftime("%Y%m%dT%H%M%S%f") + ".sql")
+    target = directory / (source + "-" + timezone.now().strftime("%Y%m%dT%H%M%S%f") + ".sql.enc")
     with tempfile.TemporaryDirectory(dir=directory) as tmp:
         options = Path(tmp) / "client.cnf"
 
@@ -61,6 +63,16 @@ def export(directory):
                 f'{k.lower()}="{escape(cfg[k])}"\n' for k in ("HOST", "USER", "PASSWORD", "PORT")
             )
         )
+        if cfg["HOST"].startswith("/"):
+            options.write_text(options.read_text().replace("host=", "socket="))
+        if settings.MYSQL_CA:
+            with options.open("a") as out:
+                out.write("ssl-ca=" + settings.MYSQL_CA + "\n")
+                out.write(
+                    "ssl-verify-server-cert\n"
+                    if b"MariaDB" in subprocess.check_output(["mysql", "--version"])
+                    else "ssl-mode=VERIFY_IDENTITY\n"
+                )
         options.chmod(0o600)
         defaults = "--defaults-file=" + str(options)
         dump = [
@@ -68,11 +80,14 @@ def export(directory):
             defaults,
             "--single-transaction",
             "--no-tablespaces",
+            "--skip-triggers",
             "--hex-blob",
         ]
         # Debian's default MySQL client ships MariaDB's compatible dump utility.
         if b"MariaDB" not in subprocess.check_output(["mysqldump", "--version"]):
             dump.append("--set-gtid-purged=OFF")
+            if b"--masking-policies" in subprocess.check_output(["mysqldump", "--help"]):
+                dump.append("--skip-masking-policies")
         sql = Path(tmp) / "verified.sql"
         with scratch() as copy:
             # Keep session schema, but never copy signed-in sessions or guest conversations.
@@ -88,6 +103,8 @@ def export(directory):
             Client.objects.using(copy).filter(demo_until__isnull=False).delete()
             DemoBudget.objects.using(copy).all().delete()
             ImportJob.objects.using(copy).filter(status__in=["processing", "review"]).delete()
+            EmailChallenge.objects.using(copy).filter(verified=False).delete()
+            SecurityCounter.objects.using(copy).filter(key__startswith="ip:").delete()
             expected = counts(copy)
             with sql.open("wb") as out:
                 subprocess.run([*dump, copy], stdout=out, check=True)
@@ -99,7 +116,7 @@ def export(directory):
                 or Client.objects.using(restored).filter(demo_until__isnull=False).exists()
             ):
                 raise CommandError("Restored table counts or workspace checks failed.")
-        os.replace(sql, target)
+        convert(sql, target, settings.BACKUP_KEY)
     return target
 
 

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Privacy and data handling · ManageBills{% endblock %}
+{% block body %}
+<main style="max-width:44rem;margin:5vh auto;padding:2rem;line-height:1.65;background:white;border-radius:1rem">
+<h1>Privacy and data handling</h1>
+<h2>What the app keeps</h2>
+<p>ManageBills stores posted transactions, extracted notes, account and payment references, and search vectors. Pending imports expire after 24 hours. The application processes original uploads and recordings temporarily. Conversation history is stored in the session.</p>
+<h2>AI and voice</h2>
+<p>When OpenAI features are enabled, uploaded content, transaction details, questions and voice recordings may be sent to OpenAI for extraction, transcription and search. Only upload material you are authorized to share. Provider retention is separate from local cleanup. OpenAI’s default monitoring logs may contain content for up to 30 days, with exceptions. See <a href="https://developers.openai.com/api/docs/guides/your-data/">OpenAI data controls</a>.</p>
+<p>When the app uses browser speech recognition, your browser’s provider may process audio. You can type instead. Razorpay handles checkout. The email provider delivers verification codes.</p>
+<h2>Demo and backups</h2>
+<p>Use fictional information in the demo. Access ends after 30 minutes. Cleanup runs automatically while the server is online. Recovery copies, historical database logs, rate counters and third-party records can have separate retention periods. Scheduled application backups exclude demo accounts and sessions.</p>
+<p>For questions, access or deletion requests, contact the administrator who operates this installation.</p>
+<a href="/">Return to ManageBills</a>
+</main>
+{% endblock %}

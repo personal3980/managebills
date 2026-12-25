@@ -25,7 +25,9 @@ MODELS = dict(
 
 
 def recording():
-    return SimpleUploadedFile("clip.webm", b"\x1aE\xdf\xa3fixture")
+    from .base import audio_fixture
+
+    return SimpleUploadedFile("clip.wav", audio_fixture())
 
 
 @override_settings(**MODELS)

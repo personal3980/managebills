@@ -17,8 +17,8 @@ class Command(BaseCommand):
     def handle(self, **options):
         private = settings.BASE_DIR / "var" / "docker-seed"
         mount = private / "mysql"
-        seed = mount / "initial.sql"
-        if seed.exists():
+        seed = mount / "initial.sql.enc"
+        if seed.exists() or (mount / "initial.sql").exists():
             raise CommandError(f"Refusing to overwrite {seed}.")
 
         try:

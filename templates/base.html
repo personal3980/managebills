@@ -12,6 +12,6 @@
 </head>
 <body>
   {% block body %}{% endblock %}
-  <script>lucide.createIcons()</script>
+  <script nonce="{{ request.nonce }}">lucide.createIcons()</script>
 </body>
 </html>

@@ -1,60 +1,128 @@
+x-app: &app
+  image: ${MB_IMAGE:-managebills-web:local}
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  mem_limit: 2g
+  cpus: 2
+  pids_limit: 256
+  logging: &logging
+    driver: local
+    options: {max-size: "10m", max-file: "3"}
+
+x-db: &db
+  DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Run the launcher to create .env}
+  MYSQL_DATABASE: ${MYSQL_DATABASE:-managebills}
+  MYSQL_HOST: mysql
+  MYSQL_PORT: "3306"
+  MYSQL_CA: /trust/ca.pem
+  MYSQL_SOCKET: ""
+  BACKUP_KEY: ${BACKUP_KEY:?Run the launcher to create .env}
+  TIME_ZONE: ${TIME_ZONE:-Asia/Kolkata}
+
 services:
+  certificates:
+    <<: *app
+    build: .
+    user: "0:0"
+    cap_add: [CHOWN, FOWNER, DAC_OVERRIDE]
+    command: ["python", "docker/tls.py"]
+    network_mode: none
+    volumes: [mysql_certs:/server, mysql_ca:/trust]
+
   mysql:
-    image: mysql:8.4
+    image: mysql:8.4@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea
+    depends_on:
+      certificates: {condition: service_completed_successfully}
     restart: unless-stopped
+    command: [--skip-log-bin, --require-secure-transport=ON, --ssl-ca=/trust/ca.pem, --ssl-cert=/server/server.pem, --ssl-key=/server/server-key.pem]
+    mem_limit: 2g
+    pids_limit: 512
+    cpus: 2
+    logging: *logging
     environment:
       MYSQL_DATABASE: ${MYSQL_DATABASE:-managebills}
       MYSQL_USER: managebills
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
-      MYSQL_ROOT_PASSWORD: ${DOCKER_MYSQL_ROOT_PASSWORD:-${MYSQL_PASSWORD}}
+      MYSQL_PASSWORD: ${DOCKER_MIGRATOR_PASSWORD:?Run the launcher}
+      MYSQL_ROOT_PASSWORD: ${DOCKER_MYSQL_ROOT_PASSWORD:?Run the launcher}
       MYSQL_ROOT_HOST: localhost
-    ports:
-      - "127.0.0.1:${MYSQL_HOST_PORT:-3307}:3306"
+      WEB_PASSWORD: ${DOCKER_WEB_PASSWORD:?Run the launcher}
+      BACKUP_PASSWORD: ${DOCKER_BACKUP_PASSWORD:?Run the launcher}
+    ports: ["127.0.0.1:${MYSQL_HOST_PORT:-3307}:3306"]
     volumes:
       - mysql_data:/var/lib/mysql
+      - mysql_certs:/server:ro
+      - mysql_ca:/trust:ro
       - ./docker/mysql-init:/docker-entrypoint-initdb.d:ro
-      - ${SEED_DIRECTORY:-./var/docker-seed/mysql}:/seed:ro
     healthcheck:
-      test:
-        - CMD-SHELL
-        - >-
-          test -f /var/lib/mysql/.managebills-ready &&
-          MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=TCP -h 127.0.0.1
-          -u "$$MYSQL_USER" "$$MYSQL_DATABASE" -e 'SELECT 1' >/dev/null
-      start_period: 60s
+      test: ["CMD-SHELL","test -f /var/lib/mysql/.managebills-ready && MYSQL_PWD=$$WEB_PASSWORD mysql --protocol=TCP --ssl-mode=REQUIRED -h 127.0.0.1 -u mb_web $$MYSQL_DATABASE -e 'SELECT 1' >/dev/null"]
+      start_period: 40s
       interval: 5s
       timeout: 5s
-      retries: 12
+      retries: 10
     stop_grace_period: 1m
 
-  web:
-    build: .
-    image: managebills-web:local
+  migrate:
+    <<: *app
+    depends_on:
+      mysql: {condition: service_healthy}
+    environment:
+      <<: *db
+      MYSQL_USER: managebills
+      MYSQL_PASSWORD: ${DOCKER_MIGRATOR_PASSWORD}
+    volumes: [mysql_ca:/trust:ro, "${SEED_DIRECTORY:-./var/docker-seed/mysql}:/seed:ro"]
+    command: ["sh", "-ec", "python manage.py restore_seed && python manage.py bootstrap_books"]
+
+  backup:
+    <<: *app
     restart: unless-stopped
     depends_on:
-      mysql:
-        condition: service_healthy
-    env_file: .env
+      migrate: {condition: service_completed_successfully}
+    volumes: [mysql_ca:/trust:ro, backups:/app/var/backups]
     environment:
-      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in .env}
-      DOCKER_MYSQL_ROOT_PASSWORD: ""
+      <<: *db
+      MYSQL_USER: mb_backup
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-ap-south-1}
+      MYSQL_PASSWORD: ${DOCKER_BACKUP_PASSWORD}
+    command: ["sh", "docker/backup.sh"]
+
+  web:
+    <<: *app
+    restart: unless-stopped
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    environment:
+      <<: *db
+      BACKUP_KEY: ""
+      MYSQL_USER: mb_web
+      MYSQL_PASSWORD: ${DOCKER_WEB_PASSWORD}
+      DJANGO_DEBUG: "0"
+      SECURE_HSTS_INCLUDE_SUBDOMAINS: ${SECURE_HSTS_INCLUDE_SUBDOMAINS:-0}
+      SECURE_HSTS_PRELOAD: ${SECURE_HSTS_PRELOAD:-0}
       ALLOWED_HOSTS: "${ALLOWED_HOSTS:-127.0.0.1,localhost}${WEB_PUBLIC_HOST:+,${WEB_PUBLIC_HOST}}"
-      SITE_URL: ${DOCKER_SITE_URL:-http://${WEB_PUBLIC_HOST:-127.0.0.1:${WEB_PORT:-8000}}}
-      MYSQL_HOST: mysql
-      MYSQL_PORT: "3306"
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-managebills}
-      MYSQL_USER: managebills
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      SITE_URL: ${DOCKER_SITE_URL:-http://127.0.0.1:${WEB_PORT:-8000}}
+      OPENAI_CHAT_API_KEY: ${OPENAI_CHAT_API_KEY:-}
+      OPENAI_CHAT_MODEL: ${OPENAI_CHAT_MODEL:-gpt-6-luna}
+      OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}
+      OPENAI_TRANSCRIPTION_MODEL: ${OPENAI_TRANSCRIPTION_MODEL:-gpt-4o-mini-transcribe}
+      GLOBAL_AI_CENTS: ${GLOBAL_AI_CENTS:-1000}
+      DEMO_NETWORK_CENTS: ${DEMO_NETWORK_CENTS:-100}
+      BLOCK_AI: ${BLOCK_AI:-0}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      SHOW_SAMPLE_FILES: ${SHOW_SAMPLE_FILES:-0}
+      EMAIL_HOST: ${EMAIL_HOST:-}
+      EMAIL_PORT: ${EMAIL_PORT:-587}
+      EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+      EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-}
       CHROMA_PATH: /app/var/chroma
-      BACKUP_DIRECTORY: ${DOCKER_BACKUP_DIRECTORY:-}
       PDF_FALLBACK_FONT: /usr/share/fonts/truetype/unifont/unifont_sample.ttf
-    ports:
-      - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-8000}:8000"
-    volumes:
-      - chroma_data:/app/var/chroma
-      - backups:/app/var/backups
+    ports: ["127.0.0.1:${WEB_PORT:-8000}:8000"]
+    volumes: [mysql_ca:/trust:ro, chroma_data:/app/var/chroma]
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/login/', timeout=4)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/', timeout=4)"]
       start_period: 30s
       interval: 10s
       timeout: 5s
@@ -63,5 +131,7 @@ services:
 
 volumes:
   mysql_data:
+  mysql_ca:
+  mysql_certs:
   chroma_data:
   backups:

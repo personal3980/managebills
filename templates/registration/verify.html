@@ -1,0 +1,19 @@
+{% extends "registration/enroll.html" %}
+{% block title %}Verify email · ManageBills{% endblock %}
+{% block step %}
+<section class="enroll-panel purchase-panel">
+  <h1>Verify your email</h1>
+  <p>{{ request.user.email }}</p>
+  <p class="signup-notice" role="status">{{ message }}</p>
+  <form method="post" class="verification">
+    {% csrf_token %}
+    <label for="code">Six-digit verification code</label>
+    <div class="control">
+      <input id="code" name="code" autocomplete="one-time-code" inputmode="numeric"
+             pattern="[0-9]{6}" maxlength="6" required>
+    </div>
+    <button class="primary full">Verify and continue</button>
+    <button class="secondary full" name="resend" value="1" formnovalidate>Send a new code</button>
+  </form>
+</section>
+{% endblock %}

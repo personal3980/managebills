@@ -13,7 +13,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods, require_POST
 
-from . import razorpay
+from . import razorpay, verification
 from .access import workspace
 from .models import Client, Payment, PaymentEvent, Plan
 
@@ -37,7 +37,7 @@ def current_orders():
 def start_order(client, plan, *, first_purchase):
     # Serialize retries across browser tabs, including the first purchase.
     client = Client.objects.select_for_update().get(pk=client.pk)
-    if not client.active or client.demo_until or client.requires_purchase != first_purchase:
+    if not client.active or client.demo_until or client.purchase_needed != first_purchase:
         raise ValueError("This account has changed. Refresh the page.")
     latest = current_orders().filter(client=client).order_by("-pk").first()
     if latest and latest.status in ("pending", "failed", "authorized"):
@@ -73,6 +73,8 @@ def start_order(client, plan, *, first_purchase):
 def checkout(request, client, plan_id):
     if client.demo_until:
         return JsonResponse({"error": "Payments are disabled in demos."}, status=403)
+    if not verification.verified(request.user):
+        return JsonResponse({"error": "Verify your email before checkout."}, status=403)
     if not razorpay.configured():
         return JsonResponse({"error": "Checkout is unavailable."}, status=503)
     plan = get_object_or_404(offered_plans(), pk=plan_id)
@@ -113,7 +115,7 @@ def record_event(payment, entity, event_id=None):
         event_id=event_id or f"{kind}-{payment_id}",
         defaults={"payment": payment, "kind": kind},
     )
-    if not created or payment.status == "paid":
+    if not created or payment.status in ("paid", "refunded", "disputed", "lost"):
         return
     if status != "captured" and payment.status == "superseded":
         return
@@ -132,14 +134,22 @@ def record_event(payment, entity, event_id=None):
     ):
         client.plan_id = payment.plan_id
         client.requires_purchase = False
-        client.save(update_fields=["plan", "requires_purchase"])
+        client.access_mode = "test" if payment.test_mode else "live"
+        client.save(update_fields=["plan", "requires_purchase", "access_mode"])
 
 
 def reconcile(payment):
     if not payment.razorpay_order_id or payment.test_mode != razorpay.test_mode():
         raise ValueError("Order not in the configured account mode")
     for entity in razorpay.attempts(payment.razorpay_order_id):
-        record_event(payment, entity)
+        if entity.get("status") == "refunded" or entity.get("amount_refunded"):
+            if payment.razorpay_payment_id == entity.get("id"):
+                update_refund(payment, entity)
+            elif entity.get("status") == "captured":
+                record_event(payment, entity)
+                update_refund(payment, entity)
+        else:
+            record_event(payment, entity)
     payment.refresh_from_db()
 
 
@@ -147,6 +157,8 @@ def reconcile(payment):
 @login_required
 @require_http_methods(["GET", "POST"])
 def pay(request, pk):
+    if not verification.verified(request.user):
+        return redirect("verify-email")
     purchase = get_object_or_404(
         current_orders().select_related("client", "plan"),
         pk=pk,
@@ -154,7 +166,7 @@ def pay(request, pk):
         client__active=True,
         client__demo_until__isnull=True,
     )
-    back = "/purchase/" if purchase.client.requires_purchase else "/?section=billing"
+    back = "/purchase/" if purchase.client.purchase_needed else "/?section=billing"
     if not razorpay.configured():
         return redirect(back)
     if request.method == "POST":
@@ -176,7 +188,7 @@ def pay(request, pk):
     if purchase.status == "paid":
         return redirect(
             "home"
-            if purchase.client.requires_purchase
+            if purchase.client.purchase_needed
             else f"/?section=billing&checkout=return&purchase={pk}"
         )
     if request.method == "POST" or purchase.status not in ("pending", "failed"):
@@ -216,6 +228,8 @@ def webhook(request):
     try:
         event = json.loads(request.body)
         kind = event["event"]
+        if kind == "refund.processed" or kind.startswith("payment.dispute."):
+            return after_sale(kind, event["payload"])
         if kind not in ("payment.captured", "payment.failed", "payment.authorized"):
             return HttpResponse(status=200)
         entity = event["payload"]["payment"]["entity"]
@@ -229,6 +243,94 @@ def webhook(request):
                 if len(event_id) > 200:
                     return HttpResponse(status=400)
                 record_event(payment, entity, f"webhook-{event_id}" if event_id else None)
-    except (KeyError, ValueError, TypeError):
+    except razorpay.GatewayError:
+        return HttpResponse(status=503)
+    except (KeyError, ValueError, TypeError, AttributeError):
         return HttpResponse(status=400)
     return HttpResponse(status=200)
+
+
+def after_sale(kind, payload):
+    """Fetch current state to tolerate duplicate, delayed or out-of-order notifications."""
+    refund = kind == "refund.processed"
+    entity = payload["refund" if refund else "dispute"]["entity"]
+    ref = entity["payment_id"]
+    if not re.fullmatch(r"pay_[A-Za-z0-9]+", ref):
+        raise ValueError
+    payment = current_orders().filter(razorpay_payment_id=ref).first()
+    if not payment:
+        return HttpResponse(status=503)  # capture may not yet have arrived
+    if refund:
+        update_refund(payment, razorpay.request("GET", f"payments/{ref}"))
+    else:
+        dispute_id = entity["id"]
+        if not re.fullmatch(r"disp_[A-Za-z0-9]+", dispute_id):
+            raise ValueError
+        data = razorpay.request("GET", f"disputes/{dispute_id}")
+        if data["payment_id"] != ref or data["id"] != dispute_id:
+            raise ValueError
+        state = data["status"]
+        if state not in (
+            "open",
+            "under_review",
+            "action_required",
+            "won",
+            "lost",
+            "closed",
+            "created",
+        ):
+            raise ValueError
+        adjust(payment, dispute=state, reference=dispute_id)
+    return HttpResponse(status=200)
+
+
+def update_refund(payment, entity):
+    amount = entity.get("amount_refunded")
+    if (
+        not payment.razorpay_payment_id
+        or entity.get("id") != payment.razorpay_payment_id
+        or entity.get("order_id") != payment.razorpay_order_id
+        or entity.get("currency") != payment.currency
+        or entity.get("amount") != int(payment.amount * 100)
+        or not isinstance(amount, int)
+        or not 0 < amount <= entity["amount"]
+    ):
+        raise ValueError("Invalid refund")
+    adjust(payment, refunded=amount)
+
+
+@transaction.atomic
+def adjust(payment, *, refunded=None, dispute=None, reference=""):
+    client = Client.objects.select_for_update().get(pk=payment.client_id)
+    payment.refresh_from_db()
+    if payment.status not in ("paid", "refunded", "lost", "disputed"):
+        raise ValueError("No captured payment")
+    if refunded is not None:
+        if refunded <= payment.refunded_cents:
+            return
+        payment.refunded_cents = refunded
+        kind = "refund.processed"
+        reference = str(refunded)
+    else:
+        if payment.dispute_status in ("lost", "won") and dispute != payment.dispute_status:
+            return
+        payment.dispute_status = dispute
+        kind = "payment.dispute." + dispute
+    PaymentEvent.objects.get_or_create(
+        event_id=f"{payment.pk}-{kind}-{reference}", defaults={"payment": payment, "kind": kind}
+    )
+    if payment.refunded_cents == int(payment.amount * 100):
+        payment.status = "refunded"
+    elif payment.dispute_status == "lost":
+        payment.status = "lost"
+    elif payment.dispute_status not in ("", "won"):
+        payment.status = "disputed"
+    else:
+        payment.status = "paid"
+    payment.save(update_fields=["status", "dispute_status", "refunded_cents", "updated"])
+    # Revert to an earlier valid purchase where possible. Never delete the books.
+    if client.access_mode == ("test" if payment.test_mode else "live"):
+        eligible = current_orders().filter(client=client, status="paid").order_by("-pk").first()
+        client.requires_purchase = eligible is None
+        client.plan = eligible.plan if eligible else None
+        client.save(update_fields=["plan", "requires_purchase"])

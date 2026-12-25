@@ -21,8 +21,10 @@ from django.contrib.auth import get_user
 from django.contrib.sessions.backends.db import SessionStore
 from django.contrib.staticfiles import finders
 from django.db import connections
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from ledger.access import current_client
+from ledger.security import consume, expired
 from ledger.services.books import SECTIONS, dashboard
 from ledger.services.demo import purge_expired
 from ledger.services.jobs import expire
@@ -44,6 +46,13 @@ async def schedule(job, seconds):
         await asyncio.sleep(seconds)
 
 
+def reconcile_orders():
+    from ledger import razorpay
+
+    if settings.PRODUCTION and razorpay.configured() and settings.RAZORPAY_WEBHOOK_SECRET:
+        call_command("reconcile_payments")
+
+
 def daily_backup():
     from django.utils import timezone
 
@@ -51,7 +60,7 @@ def daily_backup():
     name = settings.DATABASES["default"]["NAME"]
     if not folder.is_absolute():
         raise ValueError("BACKUP_DIRECTORY must be absolute")
-    if not any(folder.glob(f"{name}-{timezone.now():%Y%m%d}T*.sql")):
+    if not any(folder.glob(f"{name}-{timezone.now():%Y%m%d}T*.sql.enc")):
         call_command("backup_books", directory=folder)
 
 
@@ -61,6 +70,7 @@ async def lifespan(app):
         asyncio.create_task(schedule(purge_expired, 10)),
         asyncio.create_task(schedule(retry_pending, 60)),
         asyncio.create_task(schedule(expire, 300)),
+        asyncio.create_task(schedule(reconcile_orders, 3600)),
     ]
     if settings.BACKUP_DIRECTORY:
         tasks.append(asyncio.create_task(schedule(daily_backup, 3600)))
@@ -78,16 +88,45 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 
 @app.middleware("http")
 async def limit_uploads(request, call_next):
-    if request.method == "POST" and request.url.path in ("/upload/", "/chat/voice/"):
+    if request.url.path == "/health/" and request.method == "GET":
+        return Response("ok")
+    if settings.PRODUCTION and request.url.scheme != "https":
+        return Response(status_code=400)
+    if request.method in ("POST", "PATCH", "PUT", "DELETE"):
         length = request.headers.get("content-length", "")
         # Allow multipart framing. Django checks the exact file length.
-        if not length.isdigit() or int(length) > settings.MAX_FILE + 65536:
+        maximum = (
+            settings.MAX_FILE + 65536
+            if request.url.path in ("/upload/", "/chat/voice/")
+            else 1024 * 1024
+        )
+        if len(length) > 10 or not length.isdigit() or int(length) > maximum:
             return Response(
                 '{"error":"Choose one file up to 5 MB."}',
                 status_code=413,
                 media_type="application/json",
             )
-    return await call_next(request)
+    result = await call_next(request)
+    result.headers.setdefault("X-Content-Type-Options", "nosniff")
+    result.headers.setdefault("X-Frame-Options", "DENY")
+    result.headers.setdefault("Referrer-Policy", "same-origin")
+    result.headers.setdefault(
+        "Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'"
+    )
+    if settings.SECURE_HSTS_SECONDS and request.url.scheme == "https":
+        hsts = f"max-age={settings.SECURE_HSTS_SECONDS}"
+        if settings.SECURE_HSTS_INCLUDE_SUBDOMAINS:
+            hsts += "; includeSubDomains"
+        if settings.SECURE_HSTS_PRELOAD:
+            hsts += "; preload"
+        result.headers.setdefault("Strict-Transport-Security", hsts)
+    return result
+
+
+app.add_middleware(
+    TrustedHostMiddleware,
+    allowed_hosts=settings.ALLOWED_HOSTS + ([] if settings.PRODUCTION else ["testserver"]),
+)
 
 
 @app.get("/api/ledger/")
@@ -112,16 +151,21 @@ def ledger(
             raise HTTPException(422, "Unsupported sort or status for this section")
         key = request.cookies.get(settings.SESSION_COOKIE_NAME)
         session = SimpleNamespace(session=SessionStore(session_key=key))
+        if expired(session.session):
+            raise HTTPException(403, "Session expired")
         session.user = get_user(session)
         client = current_client(session)
         if not client:
             raise HTTPException(403, "Session expired or inactive")
         response.headers["Cache-Control"] = "private, no-store"
+        if not consume(f"ledger:{client.pk}", 240, 60):
+            raise HTTPException(429, "Too many queries")
         return dashboard(client, section, q, sort, desc, page, months, status)
     finally:
         connections.close_all()
 
 
+app.mount("/static/django_otp", StaticFiles(directory=finders.find("django_otp")))
 app.mount("/static/admin", StaticFiles(directory=finders.find("admin")))
 app.mount("/static", StaticFiles(directory=settings.BASE_DIR / "static"))
 app.mount("/", WSGIMiddleware(django_app))

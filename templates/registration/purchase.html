@@ -37,7 +37,7 @@
   {% endfor %}
   <small class="purchase-hint"><i data-lucide="lock-keyhole"></i> {% if test_mode %}Razorpay test mode · No real money will be charged.{% else %}Razorpay handles your payment.{% endif %} Your workspace opens once payment is confirmed.</small>
 </section>
-<script>
+<script nonce="{{ request.nonce }}">
 $('.buy-plan').on('submit', function () {
   $('.buy-plan button').prop('disabled', true);
   $(this).find('button').text('Opening…');

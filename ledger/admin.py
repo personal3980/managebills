@@ -23,13 +23,23 @@ class ClientAdmin(admin.ModelAdmin):
             fields.append("currency")
         return fields
 
-    @admin.action(description="Activate clients")
+    @admin.action(permissions=["change"], description="Activate clients")
     def activate(self, request, queryset):
-        queryset.update(active=True)
+        self.set_active(request, queryset, True)
 
-    @admin.action(description="Deactivate clients")
+    def set_active(self, request, queryset, active):
+        from django.core.exceptions import PermissionDenied
+
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        for client in queryset:
+            client.active = active
+            client.save(update_fields=["active"])
+            self.log_change(request, client, "Activated" if active else "Deactivated")
+
+    @admin.action(permissions=["change"], description="Deactivate clients")
     def deactivate(self, request, queryset):
-        queryset.update(active=False)
+        self.set_active(request, queryset, False)
 
 
 @admin.register(Plan)
@@ -87,6 +97,8 @@ class PaymentAdmin(ReadOnly):
         "currency",
         "status",
         "test_mode",
+        "refunded_cents",
+        "dispute_status",
         "razorpay_order_id",
         "razorpay_payment_id",
         "updated",

@@ -30,18 +30,19 @@ def summary(job):
 
 def start(client, file, background):
     data, digest = imports.read_file(file)
-    if background and not slots.acquire(blocking=False):
+    if not slots.acquire(blocking=False):
         raise imports.ImportIssue("All import slots are busy. Please retry shortly.")
+    queued = False
     try:
         job = ImportJob.objects.create(client=client, name=file.name, digest=digest)
         if background:
             workers.submit(worker, job, data)
+            queued = True
             return summary(job)
-    except Exception:
-        if background:
+        return process(job, data, review=False)
+    finally:
+        if not queued:
             slots.release()
-        raise
-    return process(job, data, review=False)
 
 
 def worker(job, data):

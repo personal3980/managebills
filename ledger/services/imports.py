@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time
 from decimal import Decimal
 from pathlib import Path
+from time import monotonic
 from typing import Annotated, Literal
 
 from defusedxml import ElementTree
@@ -23,6 +24,7 @@ from PIL import Image
 from pydantic import ValidationError, WithJsonSchema, model_validator
 from pypdf import PdfReader, PdfWriter
 
+from ledger import reader as isolated
 from ledger.models import Bill, BillLine, Client, Dispute, Document, Party, Passage, Settlement
 
 from . import ai, samples, vectors
@@ -265,6 +267,8 @@ def read_chunks(name, data):
         book = load_workbook(stream, read_only=True, data_only=True)
         formulas = load_workbook(io.BytesIO(data), read_only=True, data_only=False)
         try:
+            if len(book.sheetnames) > 30:
+                raise ImportIssue("Maximum 30 sheets per workbook.")
             for sheet in book:
                 if (sheet.max_column or 0) * (sheet.max_row or 0) > 2_000_000:
                     raise ImportIssue("Remove empty formatted rows and split large sheets.")
@@ -276,6 +280,8 @@ def read_chunks(name, data):
         reader = PdfReader(stream)
         if reader.is_encrypted:
             raise ImportIssue("Unlock the PDF before importing.")
+        if len(reader.pages) > 120:
+            raise ImportIssue("Maximum 120 PDF pages per import.")
         for start in range(0, len(reader.pages), 6):
             writer, output = PdfWriter(), io.BytesIO()
             pages = reader.pages[start : start + 6]
@@ -606,7 +612,11 @@ def store_records(document, records):
 def supervise(chunks, client, progress):
     """Keep short jobs sequential. Fan out independent sections and reconcile in source order."""
 
+    deadline = monotonic() + 240
+
     def run_worker(chunk):
+        if monotonic() > deadline:
+            raise ImportIssue("Processing timed out. Split the document.")
         if client.demo_until and timezone.now() >= client.demo_until:
             raise ImportIssue("Demo expired during extraction.")
         return extract(chunk, client)
@@ -648,7 +658,9 @@ def prepare(client, name, data, digest, progress=lambda n: None):
     if Document.objects.filter(client=client, digest=digest).exists():
         raise ImportIssue("This document was already imported.")
     try:
-        chunks = list(read_chunks(name, data))
+        chunks = [Chunk(**c) for c in isolated.read(data, Path(name).suffix.lower())]
+    except isolated.InvalidFile as exc:
+        raise ImportIssue(str(exc)) from exc
     except ImportIssue:
         raise
     except Exception as exc:

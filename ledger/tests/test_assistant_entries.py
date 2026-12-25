@@ -296,7 +296,11 @@ class VoiceTests(LedgerCase):
     def setUp(self):
         self.client.force_login(self.user)
 
-    def send(self, payload=b"\x1aE\xdf\xa3fixture"):
+    def send(self, payload=None):
+        if payload is None:
+            from .base import audio_fixture
+
+            payload = audio_fixture()
         return self.client.post("/chat/voice/", {"audio": SimpleUploadedFile("clip.webm", payload)})
 
     def test_transcription_returns_text_only_then_uses_normal_chat(self):
@@ -305,8 +309,8 @@ class VoiceTests(LedgerCase):
         def handler(request):
             self.assertTrue(request.url.path.endswith("/audio/transcriptions"))
             self.assertIn(settings.OPENAI_TRANSCRIPTION_MODEL.encode(), request.content)
-            self.assertIn(b"message.webm", request.content)
-            self.assertIn(b"audio/webm", request.content)
+            self.assertIn(b"message.wav", request.content)
+            self.assertIn(b"audio/wav", request.content)
             return httpx.Response(200, json={"text": text})
 
         with httpx.Client(transport=httpx.MockTransport(handler)) as http:

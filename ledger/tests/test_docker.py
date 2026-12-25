@@ -36,7 +36,7 @@ class DockerBootstrapTests(SimpleTestCase):
 
     def test_failed_export_leaves_no_seed_and_success_cannot_be_overwritten(self):
         def snapshot(folder):
-            target = folder / "backup.sql"
+            target = folder / "backup.sql.enc"
             target.write_text("SELECT 1;")
             return target
 
@@ -45,7 +45,7 @@ class DockerBootstrapTests(SimpleTestCase):
             self.settings(BASE_DIR=Path(root)),
             patch.object(prepare_docker_seed, "export") as export,
         ):
-            seed = Path(root) / "var/docker-seed/mysql/initial.sql"
+            seed = Path(root) / "var/docker-seed/mysql/initial.sql.enc"
             export.side_effect = OSError
             with self.assertRaises(CommandError):
                 call_command("prepare_docker_seed")

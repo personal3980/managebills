@@ -16,6 +16,10 @@ class Plan(models.Model):
     price = models.DecimalField(**money)
     currency = models.CharField(**currency)
     active = models.BooleanField(default=True)
+    daily_ai_cents = models.PositiveIntegerField(
+        default=200, help_text="Per client in US cents. Zero disables AI."
+    )
+    monthly_ai_cents = models.PositiveIntegerField(default=2000)
     test_only = models.BooleanField(
         default=False, help_text="Available only in Razorpay test mode."
     )
@@ -30,6 +34,7 @@ class DemoBudget(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     expires_at = models.DateTimeField(db_index=True)
     # Integer billionths of a dollar include outstanding reservations.
+    network_hash = models.CharField(max_length=32, blank=True)
     used_nusd = models.PositiveIntegerField(default=0)
     denied = models.BooleanField(default=False)
 
@@ -45,6 +50,7 @@ class Client(models.Model):
         default=4, validators=[MinValueValidator(1), MaxValueValidator(12)]
     )
     active = models.BooleanField(default=True)
+    access_mode = models.CharField(max_length=8, blank=True, editable=False)
     requires_purchase = models.BooleanField(default=False, editable=False)
     demo_until = models.DateTimeField(null=True, blank=True, editable=False)
     demo_budget = models.ForeignKey(
@@ -99,10 +105,16 @@ class Client(models.Model):
             )
 
     @property
+    def purchase_needed(self):
+        from . import razorpay
+
+        return self.requires_purchase or (self.access_mode == "test" and not razorpay.test_mode())
+
+    @property
     def available(self):
         return (
             self.active
-            and not self.requires_purchase
+            and not self.purchase_needed
             and (not self.demo_until or self.demo_until > timezone.now())
         )
 
@@ -204,6 +216,8 @@ class Payment(models.Model):
     razorpay_order_id = models.CharField(max_length=64, unique=True, null=True, blank=True)
     razorpay_payment_id = models.CharField(max_length=64, blank=True)
     test_mode = models.BooleanField(default=False)
+    refunded_cents = models.PositiveBigIntegerField(default=0)
+    dispute_status = models.CharField(max_length=24, blank=True)
     status = models.CharField(max_length=20, default="pending")
     created = models.DateTimeField(auto_now_add=True)
     updated = models.DateTimeField(auto_now=True)
@@ -302,3 +316,19 @@ class ImportJob(models.Model):
     error = models.TextField(blank=True)
     created = models.DateTimeField(auto_now_add=True)
     updated = models.DateTimeField(auto_now=True)
+
+
+class SecurityCounter(models.Model):
+    """Shared fixed windows for request rates and monetary reservations."""
+
+    key = models.CharField(max_length=128, primary_key=True)
+    end = models.DateTimeField(db_index=True)
+    value = models.PositiveBigIntegerField(default=0)
+
+
+class EmailChallenge(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    email = models.EmailField(max_length=254)
+    digest = models.CharField(max_length=64, blank=True)
+    expires = models.DateTimeField(null=True)
+    verified = models.BooleanField(default=False)

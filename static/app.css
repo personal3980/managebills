@@ -1913,3 +1913,13 @@ a.secondary.signup-link {
   .chat .ask { padding-left: 10px; }
   .chat-welcome { padding: 8px 0; }
 }
+
+.verification {
+  display: grid;
+  gap: 12px;
+  margin-top: 22px;
+}
+.verification input {
+  letter-spacing: .35em;
+  font-variant-numeric: tabular-nums;
+}

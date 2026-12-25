@@ -84,7 +84,7 @@ def home(request):
         if (
             request.user.is_authenticated
             and Client.objects.filter(
-                owner=request.user, active=True, requires_purchase=True, demo_until__isnull=True
+                owner=request.user, active=True, demo_until__isnull=True
             ).exists()
         ):
             return redirect("purchase")
@@ -132,7 +132,9 @@ def start_demo(request):
     client = current_client(request)
     if not client:
         # This signed cookie reuses only the allowance. It grants no access to books.
-        client = demo.create_demo(budget_cookie(request))
+        from .security import network
+
+        client = demo.create_demo(budget_cookie(request), network(request))
         request.session.flush()
         request.session["demo_id"] = client.pk
         request.session.set_expiry(client.demo_until)

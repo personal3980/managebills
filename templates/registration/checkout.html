@@ -19,7 +19,7 @@
 {% if options %}
 {{ options|json_script:"payment-options" }}
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-<script>
+<script nonce="{{ request.nonce }}">
   const options = JSON.parse(document.getElementById('payment-options').textContent);
   const message = document.getElementById('payment-message');
   const button = document.getElementById('open-payment');

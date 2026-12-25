@@ -34,14 +34,12 @@ def embed(texts, *, client):
         def send():
             return ai.provider(client).embeddings.create(input=texts, model=model())
 
-        if client.demo_until:
-            demo_budget.require(client, model(), "text-embedding-3-small")
-            # Reserve the model's per-input token limit, then charge reported usage.
-            response = demo_budget.request(
-                client, len(texts) * 8192 * 20, send, lambda usage: usage.total_tokens * 20
-            )
-        else:
-            response = send()
+        demo_budget.require(client, model(), "text-embedding-3-small")
+        # Reserve the model's per-input token limit, then charge reported usage.
+        response = demo_budget.request(
+            client, len(texts) * 8192 * 20, send, lambda usage: usage.total_tokens * 20
+        )
+
         return [v.embedding for v in sorted(response.data, key=lambda v: v.index)]
     vectors = []
     for text in texts:

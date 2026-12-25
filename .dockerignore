@@ -11,7 +11,7 @@
 !templates/
 !templates/**
 !docker/
-!docker/start.sh
+!docker/*
 **/__pycache__/
 **/*.pyc
 **/.DS_Store

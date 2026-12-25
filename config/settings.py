@@ -1,6 +1,8 @@
 from os import getenv
 from pathlib import Path
+from urllib.parse import urlsplit
 
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -11,7 +13,7 @@ ALLOWED_HOSTS = getenv("ALLOWED_HOSTS", "127.0.0.1,localhost").split(",")
 SITE_URL = getenv("SITE_URL", "http://127.0.0.1:8000").rstrip("/")
 SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = SITE_URL.startswith("https://")
 SECURE_SSL_REDIRECT = SITE_URL.startswith("https://")
-SECURE_HSTS_SECONDS = int(getenv("SECURE_HSTS_SECONDS", "0"))
+SECURE_HSTS_SECONDS = int(getenv("SECURE_HSTS_SECONDS", "31536000" if SECURE_SSL_REDIRECT else "0"))
 SECURE_HSTS_INCLUDE_SUBDOMAINS = getenv("SECURE_HSTS_INCLUDE_SUBDOMAINS") == "1"
 SECURE_HSTS_PRELOAD = getenv("SECURE_HSTS_PRELOAD") == "1"
 LOGIN_URL = "/login/"
@@ -32,7 +34,9 @@ RAZORPAY_WEBHOOK_SECRET = getenv("RAZORPAY_WEBHOOK_SECRET", "")
 
 INSTALLED_APPS = [
     "ledger",
-    "django.contrib.admin",
+    "config.admin.SecureAdminConfig",
+    "django_otp",
+    "django_otp.plugins.otp_totp",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -44,8 +48,11 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
+    "ledger.security.RequestLimits",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django_otp.middleware.OTPMiddleware",
+    "ledger.security.Protection",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -74,7 +81,7 @@ DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.mysql",
         "NAME": getenv("MYSQL_DATABASE", "managebills"),
-        "USER": getenv("MYSQL_USER", "root"),
+        "USER": getenv("MYSQL_USER", "mb_web"),
         "PASSWORD": getenv("MYSQL_PASSWORD", ""),
         "HOST": getenv("MYSQL_HOST", "127.0.0.1"),
         "PORT": getenv("MYSQL_PORT", "3306"),
@@ -124,3 +131,79 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Enable on one ASGI instance only, with an absolute private backup directory.
 BACKUP_DIRECTORY = getenv("BACKUP_DIRECTORY", "")
+
+
+PRODUCTION = getenv("MB_PRODUCTION") == "1"
+SESSION_COOKIE_AGE = 8 * 3600
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+SESSION_IDLE_SECONDS = 1800
+ADMIN_IDLE_SECONDS = 900
+OTP_TOTP_ISSUER = "ManageBills"
+OTP_TOTP_THROTTLE_FACTOR = 1
+EMAIL_BACKEND = getenv("EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")
+EMAIL_HOST = getenv("EMAIL_HOST", "")
+EMAIL_HOST_USER = getenv("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = getenv("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = True
+EMAIL_PORT = int(getenv("EMAIL_PORT", "587"))
+EMAIL_TIMEOUT = 10
+DEFAULT_FROM_EMAIL = getenv("DEFAULT_FROM_EMAIL", "")
+VERIFY_EMAIL = PRODUCTION or bool(EMAIL_HOST)
+BACKUP_KEY = getenv("BACKUP_KEY", "")
+GLOBAL_AI_CENTS = int(getenv("GLOBAL_AI_CENTS", "1000"))
+DEMO_NETWORK_CENTS = int(getenv("DEMO_NETWORK_CENTS", "100"))
+BLOCK_AI = getenv("BLOCK_AI") == "1"
+MYSQL_CA = getenv("MYSQL_CA", "")
+if MYSQL_CA:
+    DATABASES["default"]["OPTIONS"]["ssl"] = {"ca": MYSQL_CA, "check_hostname": True}
+    DATABASES["default"]["OPTIONS"]["ssl_mode"] = "VERIFY_IDENTITY"
+if getenv("MYSQL_SOCKET"):
+    DATABASES["default"]["HOST"] = getenv("MYSQL_SOCKET")
+if PRODUCTION:
+    origin = urlsplit(SITE_URL)
+    if (
+        DEBUG
+        or origin.scheme != "https"
+        or not origin.hostname
+        or origin.path
+        or origin.hostname not in ALLOWED_HOSTS
+        or "*" in ALLOWED_HOSTS
+        or not SECURE_HSTS_SECONDS
+        or len(SECRET_KEY or "") < 50
+        or SHOW_SAMPLE_FILES
+    ):
+        raise ImproperlyConfigured(
+            "Production requires HTTPS, HSTS, a strong secret, exact hosts and no debug or sample files."
+        )
+    if (
+        not MYSQL_CA
+        or len(DATABASES["default"]["PASSWORD"]) < 32
+        or DATABASES["default"]["USER"] == "root"
+    ):
+        raise ImproperlyConfigured("Use a dedicated MySQL account, strong password and trusted CA.")
+    if (
+        not EMAIL_HOST
+        or not DEFAULT_FROM_EMAIL
+        or EMAIL_BACKEND != "django.core.mail.backends.smtp.EmailBackend"
+    ):
+        raise ImproperlyConfigured("Production signup requires an SMTP host and sender.")
+    if (RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET or RAZORPAY_WEBHOOK_SECRET) and (
+        not RAZORPAY_KEY_ID.startswith("rzp_live_")
+        or not RAZORPAY_KEY_SECRET
+        or not RAZORPAY_WEBHOOK_SECRET
+    ):
+        raise ImproperlyConfigured(
+            "Use live Razorpay credentials with a webhook secret, or disable payments."
+        )
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"audit": {"class": "logging.StreamHandler"}},
+    "loggers": {
+        "managebills.security": {"handlers": ["audit"], "level": "INFO", "propagate": False},
+        "uvicorn.access": {"handlers": [], "propagate": False},
+    },
+}
+SCANNER_HOST = getenv("SCANNER_HOST", "")
+if PRODUCTION and not SCANNER_HOST:
+    raise ImproperlyConfigured("Configure the upload scanner in production.")
